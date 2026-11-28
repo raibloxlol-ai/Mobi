@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4" xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<Item class="Workspace"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="ServerScriptService"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script"><Properties><string name="Name">BuildStuddedDinosaur</string><ProtectedString name="Source">-- STUDDED DINOSAUR WANDERER
+-- Place this Script in ServerScriptService. It builds a detailed studded dinosaur,
+-- then gives it procedural walking, roaming, roars, footsteps, and VFX.
+local RunService = game:GetService(&quot;RunService&quot;)
+local Workspace = game:GetService(&quot;Workspace&quot;)
+local Debris = game:GetService(&quot;Debris&quot;)
+
+local old = Workspace:FindFirstChild(&quot;StuddedDinosaur&quot;)
+if old then old:Destroy() end
+
+local model = Instance.new(&quot;Model&quot;)
+model.Name = &quot;StuddedDinosaur&quot;
+model.Parent = Workspace
+
+local green = Color3.fromRGB(65, 145, 75)
+local darkGreen = Color3.fromRGB(36, 93, 52)
+local bellyColor = Color3.fromRGB(177, 163, 104)
+local clawColor = Color3.fromRGB(35, 38, 31)
+local eyeColor = Color3.fromRGB(255, 190, 45)
+local origin = Vector3.new(0, 7, 0)
+
+local function part(name, size, offset, color, shape)
+    local p = Instance.new(&quot;Part&quot;)
+    p.Name = name
+    p.Size = size
+    p.Position = origin + offset
+    p.Color = color
+    p.Material = Enum.Material.Slate
+    p.TopSurface = Enum.SurfaceType.Studs
+    p.BottomSurface = Enum.SurfaceType.Studs
+    p.LeftSurface = Enum.SurfaceType.Studs
+    p.RightSurface = Enum.SurfaceType.Studs
+    p.FrontSurface = Enum.SurfaceType.Studs
+    p.BackSurface = Enum.SurfaceType.Studs
+    p.Anchored = false
+    p.CanCollide = true
+    p.CastShadow = true
+    if shape then p.Shape = shape end
+    p.Parent = model
+    return p
+end
+
+local root = part(&quot;HumanoidRootPart&quot;, Vector3.new(2.8, 2.8, 4.2), Vector3.new(0, 0, 0), green)
+root.Transparency = 1
+root.CanCollide = false
+model.PrimaryPart = root
+
+local torso = part(&quot;ArmoredBody&quot;, Vector3.new(4.2, 3.1, 6.1), Vector3.new(0, 0, 0), green)
+local belly = part(&quot;PlatedBelly&quot;, Vector3.new(3.2, 1.15, 4.6), Vector3.new(0, -1.35, -0.15), bellyColor)
+local chest = part(&quot;ChestArmor&quot;, Vector3.new(3.7, 2.25, 2.1), Vector3.new(0, 0.05, 2.55), darkGreen)
+local neck = part(&quot;ThickNeck&quot;, Vector3.new(2.5, 2.8, 2.5), Vector3.new(0, 1.15, 3.45), green)
+local head = part(&quot;MassiveHead&quot;, Vector3.new(3.15, 2.25, 3.2), Vector3.new(0, 1.55, 5.2), green)
+local snout = part(&quot;BroadSnout&quot;, Vector3.new(2.8, 1.1, 2.1), Vector3.new(0, 0.8, 6.95), darkGreen)
+local jaw = part(&quot;LowerJaw&quot;, Vector3.new(2.6, 0.55, 2.0), Vector3.new(0, 0.1, 6.85), bellyColor)
+local tail1 = part(&quot;TailBase&quot;, Vector3.new(2.8, 2.3, 3.2), Vector3.new(0, -0.1, -4.3), green)
+local tail2 = part(&quot;TailMid&quot;, Vector3.new(2.0, 1.7, 3.4), Vector3.new(0, -0.25, -7.15), darkGreen)
+local tail3 = part(&quot;TailTip&quot;, Vector3.new(1.15, 1.05, 3.0), Vector3.new(0, -0.35, -9.9), green)
+
+local function eye(side)
+    local e = part(&quot;AmberEye&quot;, Vector3.new(0.48, 0.48, 0.25), Vector3.new(side*1.48, 1.95, 5.72), eyeColor, Enum.PartType.Ball)
+    e.Material = Enum.Material.Neon
+    e.CanCollide = false
+    local pupil = part(&quot;SlitPupil&quot;, Vector3.new(0.12, 0.35, 0.12), Vector3.new(side*1.52, 1.95, 5.86), Color3.new(0.04,0.04,0.03))
+    pupil.CanCollide = false
+end
+eye(-1); eye(1)
+
+-- Back armor: raised studded plates and dorsal spikes.
+for i = 1, 9 do
+    local z = 2.45 - (i-1)*0.83
+    local spike = part(&quot;DorsalSpike_&quot;..i, Vector3.new(0.75, 1.35 + (i%3)*0.22, 0.75),
+        Vector3.new(0, 1.95, z), darkGreen)
+    spike.Shape = Enum.PartType.Block
+    spike.CFrame = spike.CFrame * CFrame.Angles(0, 0, (i%2==0 and -1 or 1)*math.rad(12))
+    spike.CanCollide = false
+end
+for i = 1, 18 do
+    local side = (i%2==0) and 1 or -1
+    local z = 2.2 - math.floor((i-1)/2)*0.72
+    local armor = part(&quot;SideArmorStud_&quot;..i, Vector3.new(0.48,0.55,0.55),
+        Vector3.new(side*2.08, 0.55, z), darkGreen, Enum.PartType.Ball)
+    armor.CanCollide = false
+end
+
+local function weld(a,b, name)
+    local w = Instance.new(&quot;WeldConstraint&quot;)
+    w.Name = name or &quot;BodyWeld&quot;
+    w.Part0 = a; w.Part1 = b; w.Parent = a
+end
+
+-- Weld fixed armor and head details to the torso. Root is the moving assembly.
+for _, p in ipairs(model:GetChildren()) do
+    if p:IsA(&quot;BasePart&quot;) and p ~= root and p ~= torso then
+        if p == tail1 or p == tail2 or p == tail3 or p == head or p == neck then
+            -- These get their own animated Motor6D joints below.
+        else
+            weld(torso, p)
+        end
+    end
+end
+
+local function motor(parent, name, p0, p1)
+    local m = Instance.new(&quot;Motor6D&quot;)
+    m.Name = name
+    m.Part0 = p0
+    m.Part1 = p1
+    m.C0 = p0.CFrame:ToObjectSpace(p1.CFrame)
+    m.C1 = CFrame.new()
+    m.Parent = p0
+    return m
+end
+
+-- Connect the main body to the root, then articulated neck/head/tail and legs.
+local rootJoint = motor(root, &quot;RootToBody&quot;, root, torso)
+local neckJoint = motor(torso, &quot;NeckJoint&quot;, torso, neck)
+local headJoint = motor(neck, &quot;HeadJoint&quot;, neck, head)
+local tailJoint1 = motor(torso, &quot;TailJoint1&quot;, torso, tail1)
+local tailJoint2 = motor(tail1, &quot;TailJoint2&quot;, tail1, tail2)
+local tailJoint3 = motor(tail2, &quot;TailJoint3&quot;, tail2, tail3)
+
+local legs = {}
+for _, side in ipairs({-1,1}) do
+    local upper = part(side &lt; 0 and &quot;LeftThigh&quot; or &quot;RightThigh&quot;, Vector3.new(1.55,2.5,1.8),
+        Vector3.new(side*1.45,-2.35,0.15), darkGreen)
+    local shin = part(side &lt; 0 and &quot;LeftShin&quot; or &quot;RightShin&quot;, Vector3.new(1.15,1.7,1.25),
+        Vector3.new(side*1.45,-3.85,0.65), green)
+    local foot = part(side &lt; 0 and &quot;LeftFoot&quot; or &quot;RightFoot&quot;, Vector3.new(1.7,0.65,2.0),
+        Vector3.new(side*1.45,-4.55,1.0), darkGreen)
+    for claw = -1,1 do
+        local c = part(&quot;ToeClaw&quot;, Vector3.new(0.35,0.3,0.72),
+            Vector3.new(side*1.45 + claw*0.48,-4.65,2.0), clawColor)
+        c.CanCollide = false
+        weld(foot,c,&quot;ClawWeld&quot;)
+    end
+    local hip = motor(torso, side &lt; 0 and &quot;LeftHip&quot; or &quot;RightHip&quot;, torso, upper)
+    local knee = motor(upper, side &lt; 0 and &quot;LeftKnee&quot; or &quot;RightKnee&quot;, upper, shin)
+    weld(shin, foot, &quot;AnkleWeld&quot;)
+    table.insert(legs,{side=side,hip=hip,knee=knee})
+end
+
+-- Tiny two-clawed forearms.
+for _, side in ipairs({-1,1}) do
+    local arm = part(&quot;Forearm&quot;, Vector3.new(0.8,1.8,1.0), Vector3.new(side*1.95,-0.45,2.8), green)
+    local hand = part(&quot;TwoClawHand&quot;, Vector3.new(0.9,0.6,0.9), Vector3.new(side*2.0,-1.35,3.1), darkGreen)
+    weld(arm,hand,&quot;HandWeld&quot;)
+    motor(torso, &quot;Shoulder&quot;, torso, arm)
+end
+
+-- Keep the complete dinosaur as one movable assembly.
+root.AssemblyLinearVelocity = Vector3.zero
+root:SetNetworkOwner(nil)
+
+local hum = Instance.new(&quot;Humanoid&quot;)
+hum.Name = &quot;DinoHumanoid&quot;
+hum.MaxHealth = 500
+hum.Health = 500
+hum.WalkSpeed = 0
+hum.Parent = model
+hum.DisplayName = &quot;STUDDED REX&quot;
+
+-- Audio objects. Replace these IDs with approved audio from Creator Store if an ID
+-- is unavailable in your experience&#x27;s permissions.
+local function sound(name, id, volume, speed, looped)
+    local s = Instance.new(&quot;Sound&quot;)
+    s.Name = name
+    s.SoundId = id
+    s.Volume = volume
+    s.PlaybackSpeed = speed
+    s.Looped = looped or false
+    s.RollOffMaxDistance = 100
+    s.Parent = root
+    return s
+end
+local roar = sound(&quot;DinosaurRoar&quot;, &quot;rbxassetid://138186576&quot;, 1.5, 0.8, false)
+local step = sound(&quot;HeavyFootstep&quot;, &quot;rbxassetid://13114759&quot;, 0.75, 0.65, false)
+local breath = sound(&quot;DinosaurBreathing&quot;, &quot;rbxassetid://9125713501&quot;, 0.25, 0.8, true)
+pcall(function() breath:Play() end)
+
+local function dustBurst(position)
+    local holder = Instance.new(&quot;Part&quot;)
+    holder.Name = &quot;DinoDustEmitter&quot;
+    holder.Anchored = true
+    holder.CanCollide = false
+    holder.Transparency = 1
+    holder.Size = Vector3.new(1,1,1)
+    holder.Position = position
+    holder.Parent = Workspace
+    local att = Instance.new(&quot;Attachment&quot;,holder)
+    local em = Instance.new(&quot;ParticleEmitter&quot;)
+    em.Texture = &quot;rbxasset://textures/particles/smoke_main.dds&quot;
+    em.Color = ColorSequence.new(Color3.fromRGB(160,155,130),Color3.fromRGB(85,82,70))
+    em.Size = NumberSequence.new({NumberSequenceKeypoint.new(0,0.7),NumberSequenceKeypoint.new(1,2.5)})
+    em.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0,0.25),NumberSequenceKeypoint.new(1,1)})
+    em.Lifetime = NumberRange.new(0.45,0.9)
+    em.Speed = NumberRange.new(3,7)
+    em.SpreadAngle = Vector2.new(50,50)
+    em.Rate = 0
+    em.Parent = att
+    em:Emit(18)
+    Debris:AddItem(holder,2)
+end
+
+local function roarEffect()
+    if roar.SoundId ~= &quot;&quot; then pcall(function() roar:Play() end) end
+    local glow = Instance.new(&quot;PointLight&quot;)
+    glow.Color = Color3.fromRGB(130,255,120)
+    glow.Brightness = 3
+    glow.Range = 12
+    glow.Parent = head
+    Debris:AddItem(glow,0.45)
+    local att = Instance.new(&quot;Attachment&quot;,snout)
+    local puff = Instance.new(&quot;ParticleEmitter&quot;)
+    puff.Texture = &quot;rbxasset://textures/particles/smoke_main.dds&quot;
+    puff.Color = ColorSequence.new(Color3.fromRGB(190,220,160))
+    puff.Size = NumberSequence.new(0.8,2.8)
+    puff.Lifetime = NumberRange.new(0.25,0.55)
+    puff.Speed = NumberRange.new(5,10)
+    puff.SpreadAngle = Vector2.new(25,25)
+    puff.Rate = 0
+    puff.Parent = att
+    puff:Emit(22)
+    Debris:AddItem(att,1)
+end
+
+-- Roam around the spawn point without leaving a 45-stud radius.
+local home = root.Position
+local destination = home
+local nextRoam = 0
+local clock = 0
+local stepClock = 0
+local roarClock = 0
+local walkBlend = 0
+local yaw = 0
+
+RunService.Heartbeat:Connect(function(dt)
+    if not model.Parent then return end
+    clock += dt
+    stepClock += dt
+    roarClock += dt
+
+    if clock &gt;= nextRoam then
+        clock = 0
+        nextRoam = math.random(4,8)
+        local angle = math.random()*math.pi*2
+        local radius = math.random(8,36)
+        destination = home + Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius)
+    end
+
+    local pos = root.Position
+    local flatTarget = Vector3.new(destination.X,pos.Y,destination.Z)
+    local delta = flatTarget-pos
+    local moving = delta.Magnitude &gt; 2
+    walkBlend += ((moving and 1 or 0)-walkBlend)*math.min(dt*3,1)
+
+    if moving then
+        local direction = delta.Unit
+        local targetYaw = math.atan2(-direction.X,-direction.Z)
+        local current = root.CFrame
+        local target = CFrame.new(pos) * CFrame.Angles(0,targetYaw,0)
+        root.CFrame = current:Lerp(target,math.min(dt*2.5,1)) + direction*math.min(5*dt,delta.Magnitude)
+    end
+
+    local swing = math.sin(clock*7.5)*walkBlend
+    for _, leg in ipairs(legs) do
+        local phase = leg.side == 1 and math.pi or 0
+        local a = math.sin(clock*7.5+phase)*walkBlend
+        leg.hip.Transform = CFrame.Angles(a*0.55,0,0)
+        leg.knee.Transform = CFrame.Angles(math.max(0,-a)*0.8,0,0)
+    end
+    neckJoint.Transform = CFrame.Angles(math.sin(clock*2.2)*0.035,0,0)
+    headJoint.Transform = CFrame.Angles(math.sin(clock*2.2+0.5)*0.045,0,0)
+    tailJoint1.Transform = CFrame.Angles(0,math.sin(clock*2.4)*0.18,0)
+    tailJoint2.Transform = CFrame.Angles(0,math.sin(clock*2.4-0.4)*0.24,0)
+    tailJoint3.Transform = CFrame.Angles(0,math.sin(clock*2.4-0.8)*0.28,0)
+
+    if moving and stepClock &gt; 0.62 then
+        stepClock = 0
+        if step.SoundId ~= &quot;&quot; then pcall(function() step:Play() end) end
+        dustBurst(root.Position + root.CFrame.LookVector*1.8 - Vector3.new(0,3.7,0))
+    end
+    if roarClock &gt; math.random(12,20) then
+        roarClock = 0
+        roarEffect()
+    end
+end)
+
+-- A roar on spawn makes the creature feel alive.
+task.delay(2,function()
+    if model.Parent then roarEffect() end
+end)
+</ProtectedString></Properties></Item></Item>
+</roblox>
