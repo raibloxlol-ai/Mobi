@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4">
+  <Item class="Workspace" referent="RBX0">
+    <Properties>
+      <string name="Name">Workspace</string>
+    </Properties>
+    <Item class="Script" referent="RBX1">
+      <Properties>
+        <string name="Name">RAI_DINO_TITAN_Spawner</string>
+        <bool name="Disabled">false</bool>
+        <ProtectedString name="Source"><![CDATA[-- RAI-DINO TITAN | Block-only, studded, animated dinosaur
+-- Put this Script in Workspace. Press Play to build the dinosaur.
+-- All visible body pieces are rectangular Parts (no spheres or meshes).
+-- Add permitted audio asset IDs to RoarSound and FootstepSound.
+
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local previous = workspace:FindFirstChild("RAI_DINO_TITAN")
+if previous then previous:Destroy() end
+
+local dino = Instance.new("Model")
+dino.Name = "RAI_DINO_TITAN"
+dino.Parent = workspace
+
+local C = {
+    body = Color3.fromRGB(44, 166, 91),
+    light = Color3.fromRGB(91, 210, 119),
+    dark = Color3.fromRGB(22, 91, 57),
+    belly = Color3.fromRGB(255, 202, 105),
+    spike = Color3.fromRGB(255, 145, 64),
+    eye = Color3.fromRGB(255, 255, 255),
+    pupil = Color3.fromRGB(20, 30, 28),
+    claw = Color3.fromRGB(245, 238, 205),
+    accent = Color3.fromRGB(38, 225, 190),
+}
+
+local origin = CFrame.new(0, 5, 0)
+local originals = {}
+local animated = {}
+
+local function block(name, size, color, localCF, material, studded)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Size = size
+    p.Color = color
+    p.Material = material or Enum.Material.SmoothPlastic
+    p.Anchored = true
+    p.CanCollide = false
+    p.CastShadow = true
+    p.TopSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Studs
+    p.BottomSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Inlet
+    p.LeftSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Studs
+    p.RightSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Inlet
+    p.FrontSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Studs
+    p.BackSurface = studded == false and Enum.SurfaceType.Smooth or Enum.SurfaceType.Inlet
+    p.CFrame = origin * localCF
+    p.Parent = dino
+    originals[p] = p.CFrame
+    return p
+end
+
+local function add(name, size, color, x, y, z, rx, ry, rz, material, studded)
+    return block(name, size, color,
+        CFrame.new(x or 0, y or 0, z or 0) *
+        CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0)),
+        material, studded)
+end
+
+-- Massive torso and segmented plated belly
+local torso = add("Armored_Torso", Vector3.new(4.8, 3.1, 3.1), C.body, 0, 0, 0, 0, 0, 0, Enum.Material.SmoothPlastic)
+add("Chest_Plate", Vector3.new(2.7, 2.2, 0.22), C.belly, 0, -0.18, -1.67)
+add("Belly_Armor_01", Vector3.new(2.45, 0.34, 0.24), C.belly, 0, -0.68, -1.81)
+add("Belly_Armor_02", Vector3.new(2.45, 0.34, 0.24), C.belly, 0, -0.22, -1.81)
+add("Belly_Armor_03", Vector3.new(2.45, 0.34, 0.24), C.belly, 0, 0.24, -1.81)
+add("Belly_Armor_04", Vector3.new(2.45, 0.34, 0.24), C.belly, 0, 0.70, -1.81)
+
+-- Tall neck, square skull, muzzle and jaw
+local neck = add("Neck", Vector3.new(2.35, 2.8, 2.1), C.light, 0, 1.72, -1.65, -12, 0, 0)
+local head = add("Head_Block", Vector3.new(3.0, 2.35, 2.6), C.body, 0, 3.25, -2.8)
+add("Upper_Muzzle", Vector3.new(2.65, 0.92, 1.8), C.light, 0, 2.75, -4.25)
+local jaw = add("Lower_Jaw", Vector3.new(2.55, 0.48, 1.65), C.dark, 0, 2.08, -4.16)
+add("Mouth_Inner", Vector3.new(2.1, 0.12, 1.32), Color3.fromRGB(125, 40, 48), 0, 2.39, -4.22, 0, 0, 0, Enum.Material.SmoothPlastic, false)
+
+-- Teeth are small block parts along both sides of the mouth
+for i = 1, 5 do
+    local x = -0.92 + (i-1)*0.46
+    add("Upper_Tooth_"..i, Vector3.new(0.18, 0.30, 0.18), C.claw, x, 2.46, -4.93, 0, 0, 0)
+    add("Lower_Tooth_"..i, Vector3.new(0.16, 0.22, 0.16), C.claw, x+0.12, 2.52, -3.47, 0, 0, 0)
+end
+
+-- Eyes: block whites, pupils, brows and cheek plates
+for _, side in ipairs({-1, 1}) do
+    local tag = side < 0 and "Left" or "Right"
+    add(tag.."_Eye_White", Vector3.new(0.72, 0.82, 0.22), C.eye, side*0.91, 3.58, -4.12)
+    add(tag.."_Eye_Pupil", Vector3.new(0.30, 0.48, 0.12), C.pupil, side*0.91, 3.55, -4.27)
+    add(tag.."_Eye_Glint", Vector3.new(0.12, 0.14, 0.06), C.eye, side*0.83, 3.72, -4.35, 0, 0, 0, Enum.Material.Neon, false)
+    add(tag.."_Brow", Vector3.new(0.92, 0.22, 0.30), C.dark, side*0.91, 4.10, -4.02, 0, 0, side*-12)
+    add(tag.."_Cheek_Armor", Vector3.new(0.42, 0.70, 0.34), C.dark, side*1.48, 2.72, -3.20)
+end
+
+-- Nostrils and nose armor
+for _, side in ipairs({-1, 1}) do
+    add("Nostril_"..side, Vector3.new(0.22, 0.16, 0.12), C.dark, side*0.62, 3.03, -5.17)
+end
+add("Forehead_Armor", Vector3.new(1.55, 0.32, 0.62), C.accent, 0, 4.47, -3.08, -8)
+
+-- Dorsal spikes: chunky studded plates down the back and tail
+for i = 1, 7 do
+    local z = -1.0 + (i-1)*0.58
+    add("Dorsal_Spike_"..i, Vector3.new(0.78, 0.82, 0.52), C.spike, 0, 1.83, z, 0, 0, 0, Enum.Material.Neon)
+end
+
+-- Tail segments, tapering by size; every segment remains a rectangular Part
+local tailSegments = {}
+for i = 1, 5 do
+    local seg = add("Tail_Segment_"..i, Vector3.new(1.7-(i-1)*0.22, 0.92-(i-1)*0.12, 1.15),
+        i%2 == 0 and C.light or C.body, 0, -0.35-(i-1)*0.10, 1.95+(i-1)*0.94, 0, 0, (i-1)*-3)
+    table.insert(tailSegments, seg)
+end
+add("Tail_Tip_Armor", Vector3.new(0.68, 0.52, 0.88), C.spike, 0, -0.82, 6.85)
+
+-- Two powerful legs with feet and visible claws
+local legs = {}
+for _, side in ipairs({-1, 1}) do
+    local tag = side < 0 and "Left" or "Right"
+    local thigh = add(tag.."_Thigh", Vector3.new(1.45, 1.65, 1.55), C.body, side*1.35, -1.62, 0.10)
+    local shin = add(tag.."_Shin", Vector3.new(1.08, 1.35, 1.15), C.light, side*1.35, -2.85, -0.18)
+    local foot = add(tag.."_Foot", Vector3.new(1.55, 0.55, 1.75), C.dark, side*1.35, -3.55, -0.72)
+    for clawIndex = 1, 3 do
+        add(tag.."_Claw_"..clawIndex, Vector3.new(0.24, 0.20, 0.62), C.claw,
+            side*1.35 + (clawIndex-2)*0.42, -3.58, -1.76, 0, 0, 0, Enum.Material.Metal, false)
+    end
+    table.insert(legs, {thigh=thigh, shin=shin, foot=foot, side=side})
+end
+
+-- Short muscular arms, forearms and claws
+local arms = {}
+for _, side in ipairs({-1, 1}) do
+    local tag = side < 0 and "Left" or "Right"
+    local upper = add(tag.."_Upper_Arm", Vector3.new(0.82, 1.38, 0.92), C.light, side*2.22, 0.45, -1.02, 0, 0, side*22)
+    local fore = add(tag.."_Forearm", Vector3.new(0.68, 0.92, 0.76), C.body, side*2.34, -0.36, -1.38, 0, 0, side*12)
+    local hand = add(tag.."_Hand", Vector3.new(0.78, 0.52, 0.74), C.dark, side*2.35, -0.88, -1.56)
+    for c = 1, 3 do
+        add(tag.."_Finger_Claw_"..c, Vector3.new(0.14, 0.18, 0.42), C.claw,
+            side*2.35+(c-2)*0.22, -0.91, -1.98, 0, 0, 0, Enum.Material.Metal, false)
+    end
+    table.insert(arms, {upper=upper, fore=fore, hand=hand, side=side})
+end
+
+-- Decorative shoulder and flank armor
+for _, side in ipairs({-1,1}) do
+    for i=1,3 do
+        add("Flank_Scale_"..side.."_"..i, Vector3.new(0.24,0.42,0.58), C.accent,
+            side*2.40, 0.65-(i-1)*0.62, -0.15+(i-1)*0.62, 0, 0, side*8, Enum.Material.Neon, false)
+    end
+    add("Shoulder_Plate_"..side, Vector3.new(0.55,0.85,1.05), C.dark, side*2.16, 0.85, -0.75)
+end
+
+dino.PrimaryPart = torso
+
+-- Nameplate
+local billboard = Instance.new("BillboardGui")
+billboard.Name = "DinoNameplate"
+billboard.Size = UDim2.fromOffset(260, 54)
+billboard.StudsOffset = Vector3.new(0, 6.2, 0)
+billboard.AlwaysOnTop = true
+billboard.Parent = head
+local label = Instance.new("TextLabel")
+label.Size = UDim2.fromScale(1,1)
+label.BackgroundTransparency = 1
+label.Text = "RAI-DINO TITAN"
+label.TextColor3 = Color3.fromRGB(180,255,210)
+label.TextStrokeTransparency = 0.25
+label.Font = Enum.Font.GothamBlack
+label.TextScaled = true
+label.Parent = billboard
+
+-- Glow and atmospheric particle VFX
+local highlight = Instance.new("Highlight")
+highlight.Name = "Titan_Glow"
+highlight.FillColor = C.accent
+highlight.FillTransparency = 0.88
+highlight.OutlineColor = C.accent
+highlight.OutlineTransparency = 0.18
+highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+highlight.Parent = dino
+
+local fxAttachment = Instance.new("Attachment")
+fxAttachment.Parent = head
+local sparkles = Instance.new("ParticleEmitter")
+sparkles.Name = "Titan_Sparkles"
+sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+sparkles.Rate = 9
+sparkles.Lifetime = NumberRange.new(0.45, 1.0)
+sparkles.Speed = NumberRange.new(1.5, 3.5)
+sparkles.SpreadAngle = Vector2.new(180,180)
+sparkles.LightEmission = 1
+sparkles.Size = NumberSequence.new({
+    NumberSequenceKeypoint.new(0,0.22),
+    NumberSequenceKeypoint.new(1,0)
+})
+sparkles.Parent = fxAttachment
+
+local aura = Instance.new("PointLight")
+aura.Name = "Dino_Aura"
+aura.Color = C.accent
+aura.Brightness = 1.3
+aura.Range = 15
+aura.Parent = head
+
+-- Sounds are ready for your own permitted audio IDs
+local roar = Instance.new("Sound")
+roar.Name = "RoarSound"
+roar.SoundId = "rbxassetid://0"
+roar.Volume = 1
+roar.RollOffMaxDistance = 90
+roar.Parent = head
+
+local stomp = Instance.new("Sound")
+stomp.Name = "FootstepSound"
+stomp.SoundId = "rbxassetid://0"
+stomp.Volume = 0.65
+stomp.RollOffMaxDistance = 65
+stomp.Parent = torso
+
+-- Looping idle animation: body bob, head nod, tail sway, arm and leg movement
+local function loopTween(part, offset, duration, delayTime)
+    local info = TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, delayTime or 0)
+    TweenService:Create(part, info, {CFrame = originals[part] * offset}):Play()
+end
+
+loopTween(torso, CFrame.new(0,0.16,0), 1.05)
+loopTween(head, CFrame.Angles(math.rad(4),math.rad(7),0), 1.4)
+loopTween(neck, CFrame.Angles(math.rad(-3),0,0), 1.4)
+loopTween(jaw, CFrame.new(0,-0.08,0), 0.75)
+for i, seg in ipairs(tailSegments) do
+    loopTween(seg, CFrame.Angles(0, math.rad(i*5), math.rad(i*1.5)), 0.9 + i*0.13)
+end
+for _, limb in ipairs(legs) do
+    loopTween(limb.thigh, CFrame.Angles(math.rad(limb.side*5),0,0), 0.72)
+    loopTween(limb.foot, CFrame.new(0,0.08,0), 0.72, 0.18)
+end
+for _, limb in ipairs(arms) do
+    loopTween(limb.upper, CFrame.Angles(0,0,math.rad(limb.side*7)), 0.85)
+    loopTween(limb.hand, CFrame.Angles(math.rad(limb.side*6),0,0), 0.85)
+end
+
+-- Periodic roar-ready sparkle burst and aura pulse
+task.spawn(function()
+    while dino.Parent do
+        task.wait(5)
+        sparkles:Emit(28)
+        local pulse = TweenService:Create(aura, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 1, true), {Brightness=2.4, Range=22})
+        pulse:Play()
+        if roar.SoundId ~= "rbxassetid://0" then roar:Play() end
+    end
+end)
+
+print("RAI-DINO TITAN spawned: block parts, studded surfaces, animation and VFX ready.")
+]]></ProtectedString>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="Lighting" referent="RBX2"><Properties><string name="Name">Lighting</string></Properties></Item>
+  <Item class="Camera" referent="RBX3"><Properties><string name="Name">Camera</string></Properties></Item>
+  <Item class="Terrain" referent="RBX4"><Properties><string name="Name">Terrain</string></Properties></Item>
+</roblox>
