@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox version="4" xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<Item class="Workspace"><Properties><string name="Name">Workspace</string></Properties></Item><Item class="ServerScriptService"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script"><Properties><string name="Name">BuildStuddedRexV2</string><ProtectedString name="Source">-- STUDDED REX V2 - detailed block-built roaming dinosaur
+-- Open this place in Roblox Studio and press Play.
+-- All visible geometry is built from Parts and WedgeParts (no sphere parts).
+local RunService = game:GetService(&quot;RunService&quot;)
+local Workspace = game:GetService(&quot;Workspace&quot;)
+local Debris = game:GetService(&quot;Debris&quot;)
+
+local previous = Workspace:FindFirstChild(&quot;StuddedRexV2&quot;)
+if previous then previous:Destroy() end
+
+local model = Instance.new(&quot;Model&quot;)
+model.Name = &quot;StuddedRexV2&quot;
+model.Parent = Workspace
+
+local C = {
+    hide = Color3.fromRGB(56, 132, 65),
+    body = Color3.fromRGB(70, 166, 77),
+    light = Color3.fromRGB(105, 190, 87),
+    dark = Color3.fromRGB(34, 91, 48),
+    belly = Color3.fromRGB(190, 170, 112),
+    belly2 = Color3.fromRGB(216, 194, 133),
+    claw = Color3.fromRGB(37, 39, 31),
+    eye = Color3.fromRGB(255, 184, 35),
+    black = Color3.fromRGB(20, 24, 17),
+    nostril = Color3.fromRGB(27, 67, 34),
+}
+local origin = Vector3.new(0, 6, 0)
+
+local function makePart(name, size, offset, color, parent, material, shape)
+    local p = Instance.new(&quot;Part&quot;)
+    p.Name = name
+    p.Size = size
+    p.CFrame = CFrame.new(origin + offset)
+    p.Color = color
+    p.Material = material or Enum.Material.Slate
+    p.TopSurface = Enum.SurfaceType.Studs
+    p.BottomSurface = Enum.SurfaceType.Studs
+    p.LeftSurface = Enum.SurfaceType.Studs
+    p.RightSurface = Enum.SurfaceType.Studs
+    p.FrontSurface = Enum.SurfaceType.Studs
+    p.BackSurface = Enum.SurfaceType.Studs
+    p.Anchored = false
+    p.CanCollide = false
+    p.CastShadow = true
+    p.Massless = true
+    if shape then p.Shape = shape end
+    p.Parent = parent or model
+    return p
+end
+
+local function makeWedge(name, size, offset, color, rotation, parent)
+    local p = Instance.new(&quot;WedgePart&quot;)
+    p.Name = name
+    p.Size = size
+    p.CFrame = CFrame.new(origin + offset) * (rotation or CFrame.new())
+    p.Color = color
+    p.Material = Enum.Material.Slate
+    p.TopSurface = Enum.SurfaceType.Studs
+    p.BottomSurface = Enum.SurfaceType.Studs
+    p.LeftSurface = Enum.SurfaceType.Studs
+    p.RightSurface = Enum.SurfaceType.Studs
+    p.Anchored = false
+    p.CanCollide = false
+    p.CastShadow = true
+    p.Massless = true
+    p.Parent = parent or model
+    return p
+end
+
+local root = makePart(&quot;HumanoidRootPart&quot;, Vector3.new(2,2,2), Vector3.new(0,0,0), C.hide)
+root.Transparency = 1
+root.CanCollide = false
+root.Massless = false
+model.PrimaryPart = root
+
+local torso = makePart(&quot;MainTorso&quot;, Vector3.new(4.4,3.25,5.9), Vector3.new(0,0,0), C.body)
+local hips = makePart(&quot;PowerfulHips&quot;, Vector3.new(4.0,3.0,2.8), Vector3.new(0,-0.12,-2.65), C.hide)
+local chest = makePart(&quot;DeepChest&quot;, Vector3.new(4.0,3.0,2.5), Vector3.new(0,-0.05,2.15), C.light)
+local belly = makePart(&quot;UndersideArmor&quot;, Vector3.new(3.25,1.0,4.7), Vector3.new(0,-1.55,0.1), C.belly)
+local bellyFront = makePart(&quot;ChestBellyPlate&quot;, Vector3.new(3.0,0.8,1.55), Vector3.new(0,-1.55,2.2), C.belly2)
+
+-- Neck rises forward, with overlapping armor plates.
+local neckBase = makePart(&quot;NeckBase&quot;, Vector3.new(2.7,2.6,2.2), Vector3.new(0,1.0,3.25), C.body)
+local neckUpper = makePart(&quot;NeckUpper&quot;, Vector3.new(2.25,2.0,2.1), Vector3.new(0,1.55,4.05), C.light)
+local throat = makePart(&quot;ThroatScales&quot;, Vector3.new(1.9,0.65,2.7), Vector3.new(0,0.55,4.15), C.belly)
+local skull = makePart(&quot;HeavySkull&quot;, Vector3.new(3.1,2.25,2.9), Vector3.new(0,1.85,5.35), C.body)
+local brow = makePart(&quot;ForeheadArmor&quot;, Vector3.new(3.25,0.65,1.55), Vector3.new(0,2.55,5.65), C.hide)
+local muzzle = makePart(&quot;WideMuzzle&quot;, Vector3.new(2.8,1.05,2.15), Vector3.new(0,1.2,6.95), C.light)
+local lowerJaw = makePart(&quot;HingedLowerJaw&quot;, Vector3.new(2.65,0.65,2.0), Vector3.new(0,0.45,6.9), C.belly)
+local chin = makePart(&quot;ChinPlate&quot;, Vector3.new(2.35,0.3,1.55), Vector3.new(0,0.12,7.05), C.belly2)
+
+-- Eye sockets, eyes, pupils, nostrils and visible block teeth.
+for _, side in ipairs({-1,1}) do
+    local socket = makePart(&quot;EyeSocket&quot;, Vector3.new(0.82,0.85,0.45), Vector3.new(side*1.48,2.0,5.95), C.dark)
+    local eye = makePart(&quot;AmberEye&quot;, Vector3.new(0.42,0.48,0.2), Vector3.new(side*1.53,2.03,6.19), C.eye, nil, Enum.Material.Neon)
+    local pupil = makePart(&quot;VerticalPupil&quot;, Vector3.new(0.11,0.34,0.08), Vector3.new(side*1.55,2.03,6.31), C.black)
+    local nostril = makePart(&quot;Nostril&quot;, Vector3.new(0.22,0.16,0.16), Vector3.new(side*0.88,1.62,7.92), C.nostril)
+    for i=1,3 do
+        local tooth = makeWedge(&quot;UpperTooth&quot;, Vector3.new(0.22,0.42,0.25),
+            Vector3.new(side*(0.48+i*0.48),0.72,7.75), C.bone or Color3.fromRGB(238,229,197),
+            CFrame.Angles(math.rad(180),0,0))
+    end
+end
+
+-- Dorsal ridge: large angular plates plus small raised stud armor.
+for i=1,11 do
+    local z = 2.65 - (i-1)*0.58
+    local h = (i==5 or i==6 or i==7) and 1.45 or 1.05
+    makeWedge(&quot;DorsalBlade_&quot;..i, Vector3.new(0.92,h,0.9),
+        Vector3.new(0,1.9,z), C.dark,
+        CFrame.Angles(0,0,math.rad((i%2==0) and -7 or 7)))
+end
+
+-- Rows of chunky armor scales along both flanks.
+for row=1,2 do
+    for i=1,8 do
+        local z = 2.25-(i-1)*0.62
+        local y = row==1 and 0.75 or -0.05
+        for _,side in ipairs({-1,1}) do
+            local plate = makePart(&quot;FlankScale&quot;, Vector3.new(0.34,0.48,0.48),
+                Vector3.new(side*2.12,y,z), row==1 and C.hide or C.light)
+            plate.CFrame = plate.CFrame * CFrame.Angles(0,0,math.rad(side*12))
+        end
+    end
+end
+
+-- Tail is thick at the base and tapers through articulated sections.
+local tailA = makePart(&quot;TailRoot&quot;, Vector3.new(3.0,2.45,2.8), Vector3.new(0,-0.15,-4.05), C.body)
+local tailB = makePart(&quot;TailMid&quot;, Vector3.new(2.25,1.8,2.8), Vector3.new(0,-0.3,-6.55), C.hide)
+local tailC = makePart(&quot;TailTaper&quot;, Vector3.new(1.55,1.25,2.65), Vector3.new(0,-0.4,-8.95), C.body)
+local tailTip = makePart(&quot;TailTip&quot;, Vector3.new(0.85,0.72,2.2), Vector3.new(0,-0.42,-11.15), C.dark)
+for i=1,6 do
+    local z = -4.0-i*1.0
+    makeWedge(&quot;TailRidge&quot;, Vector3.new(0.55,0.55,0.7), Vector3.new(0,0.75,z), C.light)
+end
+
+-- Shoulder arms with two chunky fingers and dark claws.
+local arms = {}
+for _,side in ipairs({-1,1}) do
+    local upperArm = makePart(&quot;ShortMuscularArm&quot;, Vector3.new(0.95,1.45,1.15),
+        Vector3.new(side*2.0,-0.35,2.5), C.hide)
+    local forearm = makePart(&quot;Forearm&quot;, Vector3.new(0.75,0.9,0.9),
+        Vector3.new(side*2.05,-1.05,2.95), C.body)
+    local hand = makePart(&quot;ClawedHand&quot;, Vector3.new(0.95,0.45,0.7),
+        Vector3.new(side*2.05,-1.55,3.15), C.dark)
+    for f=1,2 do
+        makeWedge(&quot;FingerClaw&quot;, Vector3.new(0.2,0.35,0.48),
+            Vector3.new(side*(1.8+f*0.25),-1.75,3.42), C.claw,
+            CFrame.Angles(math.rad(20),0,math.rad(side*8)))
+    end
+    arms[#arms+1] = {side=side, upper=upperArm, fore=forearm, hand=hand}
+end
+
+-- Big digitigrade legs: thigh, shin, ankle, broad foot and three toe claws.
+local legs = {}
+for _,side in ipairs({-1,1}) do
+    local x = side*1.45
+    local thigh = makePart(side&lt;0 and &quot;LeftThigh&quot; or &quot;RightThigh&quot;, Vector3.new(1.75,2.35,1.85),
+        Vector3.new(x,-2.15,-1.35), C.hide)
+    local kneeArmor = makePart(&quot;KneeArmor&quot;, Vector3.new(1.45,1.05,1.25),
+        Vector3.new(x,-2.85,-0.75), C.light)
+    local shin = makePart(side&lt;0 and &quot;LeftShin&quot; or &quot;RightShin&quot;, Vector3.new(1.1,1.85,1.15),
+        Vector3.new(x,-3.75,0.05), C.body)
+    local ankle = makePart(&quot;Ankle&quot;, Vector3.new(1.05,0.55,1.0),
+        Vector3.new(x,-4.65,0.45), C.hide)
+    local foot = makePart(side&lt;0 and &quot;LeftFoot&quot; or &quot;RightFoot&quot;, Vector3.new(1.65,0.55,1.8),
+        Vector3.new(x,-4.9,1.0), C.light)
+    for toe=1,3 do
+        local tx = x+(toe-2)*0.48
+        local claw = makeWedge(&quot;BlackToeClaw&quot;, Vector3.new(0.34,0.32,0.72),
+            Vector3.new(tx,-5.0,1.9), C.claw, CFrame.Angles(math.rad(180),0,0))
+    end
+    legs[#legs+1] = {side=side, thigh=thigh, shin=shin, knee=kneeArmor, hip=nil, kneeJoint=nil}
+end
+
+local function weld(a,b,name)
+    local w=Instance.new(&quot;WeldConstraint&quot;)
+    w.Name=name or &quot;ArmorWeld&quot;
+    w.Part0=a; w.Part1=b; w.Parent=a
+    return w
+end
+local function motor(p0,p1,name)
+    local m=Instance.new(&quot;Motor6D&quot;)
+    m.Name=name
+    m.Part0=p0; m.Part1=p1
+    m.C0=p0.CFrame:ToObjectSpace(p1.CFrame)
+    m.C1=CFrame.new()
+    m.Parent=p0
+    return m
+end
+
+-- Attach root to torso; static body armor is welded to torso.
+local rootJoint=motor(root,torso,&quot;RootMotor&quot;)
+local staticParts = {
+    hips,chest,belly,bellyFront,neckBase,neckUpper,throat,skull,brow,muzzle,
+    chin,tailA
+}
+-- Keep jaw and articulated neck/tail/legs separate.
+for _,p in ipairs(model:GetChildren()) do
+    if p:IsA(&quot;BasePart&quot;) and p~=root and p~=torso then
+        local articulated = (p==neckBase or p==neckUpper or p==skull or p==lowerJaw
+            or p==tailA or p==tailB or p==tailC or p==tailTip)
+        for _,leg in ipairs(legs) do
+            if p==leg.thigh or p==leg.shin or p==leg.knee then articulated=true end
+        end
+        for _,arm in ipairs(arms) do
+            if p==arm.upper or p==arm.fore or p==arm.hand then articulated=true end
+        end
+        if not articulated then weld(torso,p) end
+    end
+end
+
+-- Rebuild the neck as a linked articulated chain.
+local neckJoint=motor(torso,neckBase,&quot;NeckBaseJoint&quot;)
+local neckUpperJoint=motor(neckBase,neckUpper,&quot;NeckUpperJoint&quot;)
+local headJoint=motor(neckUpper,skull,&quot;HeadJoint&quot;)
+weld(skull,brow,&quot;BrowWeld&quot;)
+weld(skull,muzzle,&quot;MuzzleWeld&quot;)
+weld(skull,chin,&quot;ChinWeld&quot;)
+-- Facial details and teeth are attached to skull or muzzle by position proximity.
+for _,p in ipairs(model:GetChildren()) do
+    if p:IsA(&quot;BasePart&quot;) and (p.Name==&quot;EyeSocket&quot; or p.Name==&quot;AmberEye&quot; or p.Name==&quot;VerticalPupil&quot;
+        or p.Name==&quot;Nostril&quot; or p.Name==&quot;UpperTooth&quot;) then
+        weld(skull,p,&quot;FaceDetailWeld&quot;)
+    end
+end
+local jawJoint=motor(skull,lowerJaw,&quot;JawHinge&quot;)
+
+-- Tail chain motors.
+local tail1=motor(torso,tailA,&quot;TailRootJoint&quot;)
+local tail2=motor(tailA,tailB,&quot;TailMidJoint&quot;)
+local tail3=motor(tailB,tailC,&quot;TailTaperJoint&quot;)
+local tail4=motor(tailC,tailTip,&quot;TailTipJoint&quot;)
+-- Tail ridge blades weld to the tail segment nearest their position.
+for _,p in ipairs(model:GetChildren()) do
+    if p:IsA(&quot;BasePart&quot;) and p.Name==&quot;TailRidge&quot; then
+        local z=p.Position.Z-origin.Z
+        weld((z &lt; -9.8 and tailC) or (z &lt; -7.4 and tailB) or tailA,p,&quot;TailRidgeWeld&quot;)
+    end
+end
+
+for _,leg in ipairs(legs) do
+    leg.hip=motor(torso,leg.thigh,&quot;HipJoint&quot;)
+    leg.kneeJoint=motor(leg.thigh,leg.shin,&quot;KneeJoint&quot;)
+    weld(leg.thigh,leg.knee,&quot;KneeArmorWeld&quot;)
+    local anklePart
+    for _,p in ipairs(model:GetChildren()) do
+        if p:IsA(&quot;BasePart&quot;) and p.Name==&quot;Ankle&quot; and math.abs(p.Position.X-origin.X-leg.side*1.45)&lt;0.1 then
+            anklePart=p
+        end
+    end
+    if anklePart then
+        weld(leg.shin,anklePart,&quot;AnkleWeld&quot;)
+        local matchingFoot
+        for _,candidate in ipairs(model:GetChildren()) do
+            if candidate:IsA(&quot;BasePart&quot;) and (candidate.Name==&quot;LeftFoot&quot; or candidate.Name==&quot;RightFoot&quot;)
+                and math.abs(candidate.Position.X-anklePart.Position.X)&lt;0.1 then
+                matchingFoot=candidate
+            end
+        end
+        if matchingFoot then
+            for _,clawPart in ipairs(model:GetChildren()) do
+                if clawPart:IsA(&quot;BasePart&quot;) and clawPart.Name==&quot;BlackToeClaw&quot;
+                    and math.abs(clawPart.Position.X-anklePart.Position.X)&lt;0.6 then
+                    weld(matchingFoot,clawPart,&quot;ToeClawWeld&quot;)
+                end
+            end
+        end
+        for _,p in ipairs(model:GetChildren()) do
+            if p:IsA(&quot;BasePart&quot;) and p.Name==&quot;LeftFoot&quot; or p.Name==&quot;RightFoot&quot; then
+                if math.abs(p.Position.X-anklePart.Position.X)&lt;0.1 then weld(anklePart,p,&quot;FootWeld&quot;) end
+            end
+        end
+    end
+end
+
+for _,arm in ipairs(arms) do
+    motor(torso,arm.upper,&quot;ShoulderJoint&quot;)
+    weld(arm.upper,arm.fore,&quot;ForearmWeld&quot;)
+    weld(arm.fore,arm.hand,&quot;HandWeld&quot;)
+end
+
+-- Only the two feet should collide with the ground.
+for _,p in ipairs(model:GetChildren()) do
+    if p:IsA(&quot;BasePart&quot;) then
+        p.CanCollide = (p.Name==&quot;LeftFoot&quot; or p.Name==&quot;RightFoot&quot;)
+        p.Massless = p~=root
+    end
+end
+
+local hum=Instance.new(&quot;Humanoid&quot;)
+hum.Name=&quot;DinosaurHumanoid&quot;
+hum.MaxHealth=1000
+hum.Health=1000
+hum.WalkSpeed=0
+hum.Parent=model
+hum.DisplayName=&quot;STUDDED REX V2&quot;
+
+-- Sounds: use Creator Store-approved audio if these defaults are unavailable.
+local function newSound(name,id,volume,speed,looped)
+    local s=Instance.new(&quot;Sound&quot;)
+    s.Name=name; s.SoundId=id; s.Volume=volume; s.PlaybackSpeed=speed
+    s.Looped=looped or false; s.RollOffMaxDistance=120; s.Parent=root
+    return s
+end
+local roar=newSound(&quot;DeepDinosaurRoar&quot;,&quot;rbxassetid://138186576&quot;,1.7,0.72,false)
+local footstep=newSound(&quot;HeavyFootstep&quot;,&quot;rbxassetid://13114759&quot;,0.85,0.55,false)
+local breathing=newSound(&quot;LowBreathing&quot;,&quot;rbxassetid://9125713501&quot;,0.22,0.75,true)
+pcall(function() breathing:Play() end)
+
+local function puff(at, color, count, size)
+    local holder=Instance.new(&quot;Part&quot;)
+    holder.Anchored=true; holder.CanCollide=false; holder.Transparency=1
+    holder.Size=Vector3.new(0.2,0.2,0.2); holder.Position=at; holder.Parent=Workspace
+    local att=Instance.new(&quot;Attachment&quot;,holder)
+    local em=Instance.new(&quot;ParticleEmitter&quot;)
+    em.Texture=&quot;rbxasset://textures/particles/smoke_main.dds&quot;
+    em.Color=ColorSequence.new(color)
+    em.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,0.45),NumberSequenceKeypoint.new(1,size or 2.3)})
+    em.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.18),NumberSequenceKeypoint.new(1,1)})
+    em.Lifetime=NumberRange.new(0.45,0.9); em.Speed=NumberRange.new(3,7)
+    em.SpreadAngle=Vector2.new(55,55); em.Rate=0; em.Parent=att
+    em:Emit(count or 18)
+    Debris:AddItem(holder,2)
+end
+
+local function roarFX()
+    pcall(function() roar:Play() end)
+    local light=Instance.new(&quot;PointLight&quot;)
+    light.Color=Color3.fromRGB(143,255,115); light.Brightness=3.5
+    light.Range=16; light.Parent=skull; Debris:AddItem(light,0.55)
+    puff(muzzle.Position+muzzle.CFrame.LookVector*1.3,Color3.fromRGB(185,220,155),28,2.8)
+    jawJoint.Transform=CFrame.Angles(math.rad(-25),0,0)
+    task.delay(0.35,function()
+        if jawJoint.Parent then jawJoint.Transform=CFrame.new() end
+    end)
+end
+
+local home=root.Position
+local destination=home
+local timer=0
+local roamWait=3
+local gait=0
+local stepTimer=0
+local roarTimer=0
+local randomRoar=14
+local smoothMove=0
+
+-- Anchor-free assembly: server owns it and moves the root smoothly.
+root:SetNetworkOwner(nil)
+RunService.Heartbeat:Connect(function(dt)
+    if not model.Parent then return end
+    timer+=dt; gait+=dt; stepTimer+=dt; roarTimer+=dt
+    if timer&gt;=roamWait then
+        timer=0; roamWait=math.random(4,7)
+        local a=math.random()*math.pi*2
+        local r=math.random(10,34)
+        destination=home+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
+    end
+
+    local pos=root.Position
+    local target=Vector3.new(destination.X,pos.Y,destination.Z)
+    local delta=target-pos
+    local moving=delta.Magnitude&gt;2.4
+    smoothMove += ((moving and 1 or 0)-smoothMove)*math.min(dt*2.8,1)
+
+    if moving then
+        local dir=delta.Unit
+        local yaw=math.atan2(-dir.X,-dir.Z)
+        local desired=CFrame.new(pos)*CFrame.Angles(0,yaw,0)
+        local turned=root.CFrame:Lerp(desired,math.min(dt*2.4,1))
+        root.CFrame=turned+dir*math.min(4.5*dt,delta.Magnitude)
+    end
+
+    local phase=gait*7.2
+    for _,leg in ipairs(legs) do
+        local offset=leg.side==1 and math.pi or 0
+        local swing=math.sin(phase+offset)*smoothMove
+        leg.hip.Transform=CFrame.Angles(swing*0.62,0,0)
+        leg.kneeJoint.Transform=CFrame.Angles(math.max(0,-swing)*0.9,0,0)
+    end
+    neckJoint.Transform=CFrame.Angles(math.sin(gait*2.0)*0.035,0,0)
+    neckUpperJoint.Transform=CFrame.Angles(math.sin(gait*2.0+0.4)*0.045,0,0)
+    headJoint.Transform=CFrame.Angles(math.sin(gait*2.0+0.7)*0.04,0,0)
+    tail1.Transform=CFrame.Angles(0,math.sin(gait*2.0)*0.14,0)
+    tail2.Transform=CFrame.Angles(0,math.sin(gait*2.0-0.35)*0.2,0)
+    tail3.Transform=CFrame.Angles(0,math.sin(gait*2.0-0.7)*0.25,0)
+    tail4.Transform=CFrame.Angles(0,math.sin(gait*2.0-1.0)*0.3,0)
+    jawJoint.Transform=CFrame.Angles(math.rad(2+math.abs(math.sin(gait*1.5))*3),0,0)
+
+    if moving and stepTimer&gt;0.58 then
+        stepTimer=0
+        pcall(function() footstep:Play() end)
+        local side=(math.floor(gait*3)%2==0) and -1 or 1
+        puff(root.Position+root.CFrame.RightVector*(side*1.4)-Vector3.new(0,4.5,0),
+            Color3.fromRGB(145,139,115),15,2.0)
+    end
+    if roarTimer&gt;randomRoar then
+        roarTimer=0; randomRoar=math.random(13,22); roarFX()
+    end
+end)
+
+task.delay(2,function() if model.Parent then roarFX() end end)
+</ProtectedString></Properties></Item></Item>
+</roblox>
