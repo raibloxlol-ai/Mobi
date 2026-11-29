@@ -1,0 +1,335 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Meta name="ExplicitAutoJoints">true</Meta>
+	<Item class="Workspace" referent="RBX0">
+		<Properties>
+			<string name="Name">Workspace</string>
+		</Properties>
+		<Item class="Part" referent="RBX1">
+			<Properties>
+				<string name="Name">Ground</string>
+				<bool name="Anchored">true</bool>
+				<CoordinateFrame name="CFrame"><X>0</X><Y>-1</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+				<Vector3 name="size"><X>600</X><Y>2</Y><Z>600</Z></Vector3>
+				<int name="BrickColor">28</int>
+				<token name="Material">1288</token>
+			</Properties>
+		</Item>
+		<Item class="SpawnLocation" referent="RBX2">
+			<Properties>
+				<string name="Name">SpawnLocation</string>
+				<bool name="Anchored">true</bool>
+				<CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>60</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+				<Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3>
+				<float name="Transparency">1</float>
+				<bool name="Neutral">true</bool>
+				<int name="Duration">0</int>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="Lighting" referent="RBX3">
+		<Properties>
+			<string name="Name">Lighting</string>
+		</Properties>
+	</Item>
+	<Item class="ServerScriptService" referent="RBX4">
+		<Properties>
+			<string name="Name">ServerScriptService</string>
+		</Properties>
+		<Item class="Script" referent="RBX5">
+			<Properties>
+				<string name="Name">DinosaurController</string>
+				<ProtectedString name="Source"><![CDATA[-- Animated Dinosaur: procedural walk cycle, dust + roar VFX, synthesized-style sound.
+-- Press Play. Walk up to the dinosaur: [E] Roar, [R] Stop / Walk.
+
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local GROUND_Y, WALK_SPEED, ARENA = 7.6, 9, 90
+local sin, cos, abs, max, min, pi = math.sin, math.cos, math.abs, math.max, math.min, math.pi
+local CF, V3 = CFrame.new, Vector3.new
+
+-- Atmosphere ------------------------------------------------------------
+Lighting.ClockTime = 17.4
+Lighting.Brightness = 2.5
+Lighting.Ambient = Color3.fromRGB(90, 80, 95)
+Lighting.OutdoorAmbient = Color3.fromRGB(120, 105, 110)
+local function effect(class, props)
+	local e = Instance.new(class)
+	for k, v in pairs(props) do e[k] = v end
+	return e
+end
+effect("Atmosphere", {Density = 0.3, Offset = 0.25, Color = Color3.fromRGB(255, 190, 150), Decay = Color3.fromRGB(120, 90, 110), Glare = 0.3, Haze = 1.5, Parent = Lighting})
+effect("BloomEffect", {Intensity = 0.4, Size = 24, Threshold = 1.6, Parent = Lighting})
+effect("SunRaysEffect", {Intensity = 0.12, Parent = Lighting})
+local flash = effect("ColorCorrectionEffect", {Parent = Lighting})
+
+-- Scenery ---------------------------------------------------------------
+local rng = Random.new(7)
+local scenery = Instance.new("Folder")
+scenery.Name = "Scenery"
+scenery.Parent = workspace
+for _ = 1, 40 do
+	local a, r = rng:NextNumber(0, pi * 2), rng:NextNumber(110, 260)
+	local x, z, h = cos(a) * r, sin(a) * r, rng:NextNumber(14, 26)
+	effect("Part", {Name = "Trunk", Anchored = true, Size = V3(2.5, h, 2.5), Position = V3(x, h / 2, z), Color = Color3.fromRGB(94, 66, 45), Material = Enum.Material.Wood, Parent = scenery})
+	local d = rng:NextNumber(12, 18)
+	effect("Part", {Name = "Leaves", Anchored = true, Shape = Enum.PartType.Ball, Size = V3(d, d, d), Position = V3(x, h + 3, z), Color = Color3.fromRGB(52, 110, 60), Material = Enum.Material.Grass, Parent = scenery})
+end
+
+-- Dinosaur rig ----------------------------------------------------------
+local SKIN = Color3.fromRGB(86, 140, 72)
+local SKIN_DARK = Color3.fromRGB(52, 92, 50)
+local BELLY = Color3.fromRGB(205, 188, 125)
+local WHITE = Color3.fromRGB(240, 236, 225)
+local YELLOW, RED = Color3.fromRGB(255, 200, 40), Color3.fromRGB(255, 50, 30)
+
+local model = Instance.new("Model")
+model.Name = "Dinosaur"
+local joints = {}
+
+local function mk(name, size, color)
+	return effect("Part", {Name = name, Size = size, Color = color, Material = Enum.Material.Slate, CanCollide = false, Massless = true, Parent = model})
+end
+local function join(name, p0, p1, c0, c1)
+	local m = effect("Motor6D", {Name = name, Part0 = p0, Part1 = p1, C0 = c0, C1 = c1 or CF(), Parent = p0})
+	joints[name] = {m = m, c0 = c0}
+end
+local function pose(name, rx, ry, rz)
+	local j = joints[name]
+	j.m.C0 = j.c0 * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+end
+
+local torso = mk("Torso", V3(4.5, 4, 9), SKIN)
+torso.Anchored = true
+model.PrimaryPart = torso
+
+local neck = mk("Neck", V3(2.4, 2.4, 4), SKIN)
+join("Neck", torso, neck, CF(0, 1.2, -4.2) * CFrame.Angles(math.rad(30), 0, 0), CF(0, 0, 2))
+local head = mk("Head", V3(3, 2.6, 4.6), SKIN)
+join("Head", neck, head, CF(0, 0, -2) * CFrame.Angles(math.rad(-38), 0, 0), CF(0, 0, 2.3))
+local jaw = mk("Jaw", V3(2.6, 0.8, 3.9), BELLY)
+join("Jaw", head, jaw, CF(0, -1.3, 2.1), CF(0, 0.4, 1.95))
+join("Teeth", head, mk("Teeth", V3(2.7, 0.4, 3.6), WHITE), CF(0, -1.45, -0.4))
+
+local eyes = {}
+for _, sx in ipairs({-1, 1}) do
+	local eye = mk("Eye", V3(0.7, 0.7, 0.7), YELLOW)
+	eye.Shape = Enum.PartType.Ball
+	eye.Material = Enum.Material.Neon
+	join("Eye" .. sx, head, eye, CF(sx * 1.3, 0.6, -1))
+	table.insert(eyes, eye)
+	join("Brow" .. sx, head, mk("Brow", V3(0.6, 0.45, 1.8), SKIN_DARK), CF(sx * 1.25, 1.1, -1))
+end
+
+local tail1 = mk("Tail1", V3(3.2, 3.2, 5), SKIN)
+join("Tail1", torso, tail1, CF(0, 0.4, 4.4), CF(0, 0, -2.5))
+local tail2 = mk("Tail2", V3(2.2, 2.2, 5), SKIN)
+join("Tail2", tail1, tail2, CF(0, 0, 2.5), CF(0, 0, -2.5))
+local tail3 = mk("Tail3", V3(1.2, 1.2, 5), SKIN_DARK)
+join("Tail3", tail2, tail3, CF(0, 0, 2.5), CF(0, 0, -2.5))
+
+for i, z in ipairs({-3.2, -1.2, 0.8, 2.8}) do
+	local h = 1.4 + (i % 2) * 0.8
+	join("Plate" .. i, torso, mk("Plate", V3(0.5, h, 1.6), SKIN_DARK), CF(0, 1.8 + h / 2, z))
+end
+
+local feet = {}
+local SIDES = {L = {-1, 0}, R = {1, pi}}
+for side, d in pairs(SIDES) do
+	local sx = d[1]
+	local thigh = mk("Thigh" .. side, V3(1.8, 3, 2.4), SKIN)
+	join("Hip" .. side, torso, thigh, CF(sx * 2.5, -1, 1.2), CF(0, 1.5, 0))
+	local shin = mk("Shin" .. side, V3(1.3, 3, 1.6), SKIN_DARK)
+	join("Knee" .. side, thigh, shin, CF(0, -1.5, 0.1), CF(0, 1.5, 0))
+	local foot = mk("Foot" .. side, V3(1.8, 0.6, 3.2), SKIN_DARK)
+	join("Ankle" .. side, shin, foot, CF(0, -1.5, 0), CF(0, 0.3, 0.9))
+	join("Claws" .. side, foot, mk("Claws", V3(1.7, 0.45, 0.6), WHITE), CF(0, -0.05, -1.7))
+	local arm = mk("Arm" .. side, V3(0.8, 2.2, 0.8), SKIN)
+	join("Shoulder" .. side, torso, arm, CF(sx * 2.2, 0.4, -3.4) * CFrame.Angles(math.rad(35), 0, 0), CF(0, 1.1, 0))
+	feet[side] = {part = foot}
+end
+
+-- Particles ---------------------------------------------------------------
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local function emitter(parent, props)
+	local e = effect("ParticleEmitter", props)
+	e.Rate = 0
+	e.Parent = parent
+	return e
+end
+local function grow(a, b) return NumberSequence.new({NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b)}) end
+local function fade(a) return NumberSequence.new({NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, 1)}) end
+
+local function attach(parent, pos)
+	return effect("Attachment", {Position = pos, Parent = parent})
+end
+
+for _, f in pairs(feet) do
+	f.dust = emitter(attach(f.part, V3(0, -0.3, -1)), {
+		Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 125, 95)),
+		Size = grow(1.5, 5), Transparency = fade(0.35), Lifetime = NumberRange.new(0.8, 1.5),
+		Speed = NumberRange.new(5, 10), SpreadAngle = Vector2.new(60, 60),
+		Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40), Acceleration = V3(0, 2, 0),
+	})
+end
+
+local mouth = attach(head, V3(0, -1, -2.3))
+local mouthFire = emitter(mouth, {
+	Texture = FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 190, 60), Color3.fromRGB(200, 40, 10)),
+	LightEmission = 1, Size = grow(1, 6), Transparency = fade(0.1), Lifetime = NumberRange.new(0.5, 1),
+	Speed = NumberRange.new(25, 40), SpreadAngle = Vector2.new(18, 18), EmissionDirection = Enum.NormalId.Front,
+})
+local mouthSmoke = emitter(mouth, {
+	Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(60, 55, 55)), Size = grow(2, 8), Transparency = fade(0.4),
+	Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(10, 20), SpreadAngle = Vector2.new(25, 25), EmissionDirection = Enum.NormalId.Front,
+})
+local burst = emitter(attach(torso, V3(0, -7.4, 0)), {
+	Texture = SMOKE, Color = ColorSequence.new(Color3.fromRGB(160, 135, 100)), Size = grow(3, 12), Transparency = fade(0.3),
+	Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(25, 40), SpreadAngle = Vector2.new(85, 85), EmissionDirection = Enum.NormalId.Top,
+})
+
+-- Sound -------------------------------------------------------------------
+local function sound(parent, id, volume, speed)
+	return effect("Sound", {SoundId = id, Volume = volume, PlaybackSpeed = speed, RollOffMinDistance = 30, RollOffMaxDistance = 400, Parent = parent})
+end
+local function sfx(snd, class, props)
+	effect(class, props).Parent = snd
+end
+for _, f in pairs(feet) do
+	f.sound = sound(f.part, "rbxasset://sounds/action_footsteps_plastic.mp3", 1.5, 0.45)
+	sfx(f.sound, "EqualizerSoundEffect", {LowGain = 10, MidGain = -6, HighGain = -40})
+end
+local roarA = sound(head, "rbxasset://sounds/impact_explosion_03.mp3", 1.6, 1)
+sfx(roarA, "PitchShiftSoundEffect", {Octave = 0.5})
+sfx(roarA, "ReverbSoundEffect", {DecayTime = 3, WetLevel = -4})
+local roarB = sound(head, "rbxasset://sounds/uuhhh.mp3", 2, 0.3)
+sfx(roarB, "DistortionSoundEffect", {Level = 0.55})
+sfx(roarB, "EqualizerSoundEffect", {LowGain = 8, MidGain = -4, HighGain = -30})
+
+-- State -------------------------------------------------------------------
+local pos = V3(0, GROUND_Y, 0)
+local target = V3(40, GROUND_Y, -40)
+local heading, speed, phase, clock = 0, 0, 0, 0
+local walking, roarT, roarFired = true, nil, false
+local nextRoar = 25
+local stepL = math.floor((0 - pi / 2) / (2 * pi))
+local stepR = math.floor((0 + pi / 2) / (2 * pi))
+
+local function thud(side)
+	local f = feet[side]
+	f.sound.TimePosition = 0
+	f.sound:Play()
+	f.dust:Emit(8)
+end
+
+local function roarFx()
+	roarA:Play()
+	roarB:Play()
+	mouthFire:Emit(80)
+	mouthSmoke:Emit(40)
+	burst:Emit(70)
+	flash.Brightness, flash.Contrast = 0.25, 0.4
+	TweenService:Create(flash, TweenInfo.new(0.9), {Brightness = 0, Contrast = 0}):Play()
+	local dome = effect("Part", {
+		Shape = Enum.PartType.Ball, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+		Material = Enum.Material.ForceField, Color = Color3.fromRGB(255, 170, 90), Transparency = 0.35,
+		Size = V3(6, 6, 6), CFrame = CF(pos.X, 2, pos.Z), Parent = workspace,
+	})
+	TweenService:Create(dome, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = V3(130, 130, 130), Transparency = 1}):Play()
+	Debris:AddItem(dome, 1.6)
+end
+
+local function startRoar()
+	if roarT then return end
+	roarT, roarFired = 0, false
+	nextRoar = clock + math.random(20, 40)
+end
+
+-- Controls ----------------------------------------------------------------
+local function prompt(parent, action, key)
+	return effect("ProximityPrompt", {ActionText = action, ObjectText = "Dinosaur", KeyboardKeyCode = key, HoldDuration = 0, MaxActivationDistance = 40, RequiresLineOfSight = false, Parent = parent})
+end
+prompt(head, "Roar", Enum.KeyCode.E).Triggered:Connect(startRoar)
+local walkPrompt = prompt(torso, "Stop", Enum.KeyCode.R)
+walkPrompt.Triggered:Connect(function()
+	walking = not walking
+	walkPrompt.ActionText = walking and "Stop" or "Walk"
+end)
+
+model.Parent = workspace
+
+-- Animation loop ----------------------------------------------------------
+RunService.Heartbeat:Connect(function(dt)
+	dt = min(dt, 0.1)
+	clock += dt
+	if not roarT and walking and clock > nextRoar then startRoar() end
+
+	local goal = (walking and not roarT) and WALK_SPEED or 0
+	speed += (goal - speed) * min(1, dt * 3)
+	if speed < 0.05 then speed = 0 end
+	local sf = speed / WALK_SPEED
+
+	if speed > 0 then
+		local d = target - pos
+		d = V3(d.X, 0, d.Z)
+		if d.Magnitude < 8 then
+			local a, r = math.random() * pi * 2, math.random() * ARENA
+			target = V3(cos(a) * r, GROUND_Y, sin(a) * r)
+		else
+			local want = math.atan2(-d.X, -d.Z)
+			local diff = (want - heading + pi) % (2 * pi) - pi
+			heading += math.clamp(diff, -0.9 * dt, 0.9 * dt)
+		end
+		pos += V3(-sin(heading), 0, -cos(heading)) * speed * dt
+		phase += dt * speed * 0.42
+	end
+
+	local sL = math.floor((phase - pi / 2) / (2 * pi))
+	local sR = math.floor((phase + pi / 2) / (2 * pi))
+	if sL ~= stepL then stepL = sL if sf > 0.35 then thud("L") end end
+	if sR ~= stepR then stepR = sR if sf > 0.35 then thud("R") end end
+
+	for side, d in pairs(SIDES) do
+		local ph = phase + d[2]
+		local th = 0.6 * sf * sin(ph)
+		local kn = -0.95 * sf * max(0, cos(ph))
+		pose("Hip" .. side, th)
+		pose("Knee" .. side, kn)
+		pose("Ankle" .. side, -(th + kn))
+		pose("Shoulder" .. side, 0.15 * sin(clock * 2 + d[2]))
+	end
+
+	local e = 0
+	if roarT then
+		roarT += dt
+		e = roarT < 0.4 and roarT / 0.4 or (roarT < 1.7 and 1 or max(0, (2.2 - roarT) / 0.5))
+		if not roarFired and roarT >= 0.4 then
+			roarFired = true
+			roarFx()
+		end
+		if roarT >= 2.2 then roarT = nil end
+	end
+
+	local shake = 0.04 * e * sin(clock * 55)
+	local bounce = sin(phase * 2) * sf
+	pose("Neck", 0.06 * bounce + 0.03 * sin(clock * 1.7) + 0.45 * e + shake)
+	pose("Head", -0.12 * bounce + 0.5 * e + shake)
+	pose("Jaw", -(0.05 + 0.7 * e))
+	for i = 1, 3 do
+		pose("Tail" .. i, -0.08 * e * i, 0.08 * sin(clock * 1.3 - i) + 0.16 * sf * sin(phase - i * 0.7))
+	end
+	for _, eye in ipairs(eyes) do
+		eye.Color = YELLOW:Lerp(RED, e)
+	end
+
+	local bob = 0.4 * abs(cos(phase)) * sf
+	model:PivotTo(CF(pos + V3(0, bob, 0)) * CFrame.Angles(0, heading, 0) * CFrame.Angles(0.04 * bounce, 0, 0.03 * sin(phase) * sf))
+end)
+]]></ProtectedString>
+			</Properties>
+		</Item>
+	</Item>
+</roblox>
