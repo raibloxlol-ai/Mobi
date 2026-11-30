@@ -1,0 +1,722 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Item class="Workspace" referent="RBX0">
+		<Properties><string name="Name">Workspace</string></Properties>
+	</Item>
+	<Item class="Lighting" referent="RBX1">
+		<Properties><string name="Name">Lighting</string></Properties>
+	</Item>
+	<Item class="ServerScriptService" referent="RBX2">
+		<Properties><string name="Name">ServerScriptService</string></Properties>
+		<Item class="Script" referent="RBX3">
+			<Properties>
+				<string name="Name">DinosaurKeeperGame</string>
+				<ProtectedString name="Source"><![CDATA[-- DINOSAUR KEEPER: PARK MAP -------------------------------------------------
+-- Feed Rex before his hunger hits zero or he breaks out and hunts you down.
+local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local sin, cos, abs, max, min, pi = math.sin, math.cos, math.abs, math.max, math.min, math.pi
+local CF, V3, C3 = CFrame.new, Vector3.new, Color3.fromRGB
+local rng = Random.new(11)
+
+local function new(class, props)
+	local o = Instance.new(class)
+	local parent = props.Parent
+	props.Parent = nil
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+
+local park = new("Folder", {Name = "Park", Parent = workspace})
+local function part(name, size, pos, color, mat, extra)
+	local p = new("Part", {Name = name, Anchored = true, Size = size, Position = pos, Color = color,
+		Material = mat or Enum.Material.SmoothPlastic, TopSurface = Enum.SurfaceType.Smooth,
+		BottomSurface = Enum.SurfaceType.Smooth, Parent = park})
+	if extra then for k, v in pairs(extra) do p[k] = v end end
+	return p
+end
+
+-- Atmosphere ------------------------------------------------------------
+Lighting.ClockTime = 17.3
+Lighting.Brightness = 2.4
+Lighting.Ambient = C3(95, 85, 100)
+Lighting.OutdoorAmbient = C3(125, 110, 115)
+new("Atmosphere", {Density = 0.28, Offset = 0.25, Color = C3(255, 190, 150), Decay = C3(120, 90, 110), Glare = 0.3, Haze = 1.4, Parent = Lighting})
+new("BloomEffect", {Intensity = 0.4, Size = 24, Threshold = 1.6, Parent = Lighting})
+new("SunRaysEffect", {Intensity = 0.12, Parent = Lighting})
+local flash = new("ColorCorrectionEffect", {Parent = Lighting})
+
+-- Ground + paths ----------------------------------------------------------
+part("Ground", V3(900, 2, 900), V3(0, -1, 0), C3(86, 128, 62), Enum.Material.Grass)
+local CONCRETE = C3(170, 168, 160)
+part("MainPath", V3(10, 0.2, 100), V3(0, 0.1, 110), CONCRETE, Enum.Material.Concrete)
+part("HutPath", V3(44, 0.2, 8), V3(-20, 0.1, 100), CONCRETE, Enum.Material.Concrete)
+part("EastPath", V3(76, 0.2, 10), V3(33, 0.1, 70), CONCRETE, Enum.Material.Concrete)
+part("FeederPath", V3(10, 0.2, 86), V3(70, 0.1, 28), CONCRETE, Enum.Material.Concrete)
+
+new("SpawnLocation", {Name = "Spawn", Anchored = true, Size = V3(14, 1, 14), Position = V3(0, 0.5, 168),
+	Transparency = 1, CanCollide = false, Neutral = true, Duration = 0, Parent = park})
+
+-- Entrance arch -----------------------------------------------------------
+local ARCH_Z = 148
+for _, s in ipairs({-1, 1}) do
+	part("ArchPillar", V3(4, 18, 4), V3(s * 16, 9, ARCH_Z), C3(110, 82, 55), Enum.Material.Wood)
+end
+local beam = part("ArchBeam", V3(40, 6, 4), V3(0, 19, ARCH_Z), C3(70, 50, 35), Enum.Material.Wood)
+local sg = new("SurfaceGui", {Face = Enum.NormalId.Back, CanvasSize = Vector2.new(1000, 150), Parent = beam})
+new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "JURASSIC KEEPER PARK",
+	Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = C3(255, 214, 120), Parent = sg})
+
+-- Dinosaur pen ----------------------------------------------------------------
+local HALF = 60
+local function wall(x1, z1, x2, z2)
+	local len = V3(x2 - x1, 0, z2 - z1).Magnitude
+	local vertical = (x1 == x2)
+	local mid = V3((x1 + x2) / 2, 0, (z1 + z2) / 2)
+	part("FenceMesh", vertical and V3(0.6, 13, len) or V3(len, 13, 0.6), mid + V3(0, 6.5, 0),
+		C3(70, 75, 80), Enum.Material.DiamondPlate, {Transparency = 0.45})
+	part("ElectricWire", vertical and V3(0.4, 0.5, len) or V3(len, 0.5, 0.4), mid + V3(0, 13.4, 0),
+		C3(120, 200, 255), Enum.Material.Neon)
+	local n = max(1, math.floor(len / 12))
+	for i = 0, n do
+		local t = i / n
+		part("Post", V3(1.2, 16, 1.2), V3(x1 + (x2 - x1) * t, 8, z1 + (z2 - z1) * t), C3(40, 40, 45), Enum.Material.Metal)
+	end
+end
+wall(-HALF, -HALF, HALF, -HALF)
+wall(-HALF, -HALF, -HALF, HALF)
+wall(HALF, -HALF, HALF, HALF)
+wall(-HALF, HALF, -9, HALF)
+wall(9, HALF, HALF, HALF)
+
+local gate = {}
+for _, s in ipairs({-1, 1}) do
+	local hinge = V3(s * 9, 6.5, HALF)
+	local p = part("GatePanel", V3(9, 12, 0.8), hinge + V3(-s * 4.5, 0, 0), C3(205, 160, 30), Enum.Material.DiamondPlate)
+	table.insert(gate, {part = p, hinge = hinge, s = s})
+end
+local function setGate(t)
+	for _, g in ipairs(gate) do
+		g.part.CFrame = CF(g.hinge) * CFrame.Angles(0, g.s * (pi / 2) * t, 0) * CF(-g.s * 4.5, 0, 0)
+	end
+end
+local gateV = new("NumberValue", {Name = "GateOpen", Parent = park})
+gateV.Changed:Connect(setGate)
+local function tweenGate(to, time)
+	TweenService:Create(gateV, TweenInfo.new(time, Enum.EasingStyle.Quad), {Value = to}):Play()
+end
+
+-- Alarm lamps on the four corners
+local lamps = {}
+for _, c in ipairs({{-HALF, -HALF}, {HALF, -HALF}, {-HALF, HALF}, {HALF, HALF}}) do
+	local lamp = part("AlarmLamp", V3(2.2, 2.2, 2.2), V3(c[1], 17.5, c[2]), C3(90, 20, 20), Enum.Material.Neon, {Shape = Enum.PartType.Ball})
+	new("PointLight", {Color = C3(255, 40, 30), Range = 40, Brightness = 0, Parent = lamp})
+	table.insert(lamps, lamp)
+end
+
+-- Pen scenery -------------------------------------------------------------
+local function tree(x, z, big)
+	local h = rng:NextNumber(14, 24) * (big and 1.3 or 1)
+	part("Trunk", V3(2.4, h, 2.4), V3(x, h / 2, z), C3(94, 66, 45), Enum.Material.Wood)
+	local d = rng:NextNumber(12, 18)
+	part("Leaves", V3(d, d * 0.8, d), V3(x, h + 2, z), C3(48, 108, 58), Enum.Material.Grass, {Shape = Enum.PartType.Ball})
+end
+for _ = 1, 16 do
+	local x, z = rng:NextNumber(-52, 52), rng:NextNumber(-52, 52)
+	local nearTrough = x > 28 and abs(z) < 14
+	local nearPond = (x + 28) ^ 2 + (z + 28) ^ 2 < 24 ^ 2
+	local nearGate = z > 34 and abs(x) < 18
+	if not (nearTrough or nearPond or nearGate) then tree(x, z) end
+end
+for _ = 1, 10 do
+	local x, z, s = rng:NextNumber(-55, 55), rng:NextNumber(-55, 55), rng:NextNumber(3, 8)
+	part("Rock", V3(s * 1.4, s, s * 1.1), V3(x, s * 0.3, z), C3(110, 108, 105), Enum.Material.Slate,
+		{Shape = Enum.PartType.Ball, CFrame = CF(x, s * 0.3, z) * CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), 0)})
+end
+part("Pond", V3(0.6, 36, 36), V3(-28, 0.2, -28), C3(60, 130, 170), Enum.Material.Glass,
+	{Shape = Enum.PartType.Cylinder, Transparency = 0.25, CFrame = CF(-28, 0.2, -28) * CFrame.Angles(0, 0, pi / 2), CanCollide = false})
+for i = 1, 6 do -- scattered bones
+	local a = rng:NextNumber(0, 6.28)
+	part("Bone", V3(0.8, 0.8, rng:NextNumber(4, 8)), V3(cos(a) * 25, 0.4, sin(a) * 25 + 10), C3(235, 228, 205),
+		Enum.Material.Marble, {CFrame = CF(cos(a) * 25, 0.4, sin(a) * 25 + 10) * CFrame.Angles(0, a * 3, 0), CanCollide = false})
+end
+
+-- Outer forest
+for _ = 1, 70 do
+	local a, r = rng:NextNumber(0, pi * 2), rng:NextNumber(110, 400)
+	local x, z = cos(a) * r, sin(a) * r
+	if not (abs(x) < 95 and z > 45) then tree(x, z, true) end
+end
+
+-- Feeding trough (inside the pen) + feeder console (outside) --------------
+part("Trough", V3(6, 3, 10), V3(52, 1.5, 0), C3(110, 82, 55), Enum.Material.Wood)
+part("TroughFill", V3(4.4, 0.4, 8.4), V3(52, 3.1, 0), C3(150, 40, 35), Enum.Material.SmoothPlastic)
+part("Chute", V3(16, 1, 4), V3(60, 6, 0), C3(150, 150, 155), Enum.Material.Metal, {CFrame = CF(60, 6, 0) * CFrame.Angles(0, 0, -0.25)})
+local feeder = part("FeederConsole", V3(5, 6, 5), V3(68, 3, 0), C3(205, 160, 30), Enum.Material.Metal)
+local fsg = new("SurfaceGui", {Face = Enum.NormalId.Left, CanvasSize = Vector2.new(300, 300), Parent = feeder})
+new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "FEED\nREX", Font = Enum.Font.GothamBlack,
+	TextScaled = true, TextColor3 = C3(40, 30, 10), Parent = fsg})
+
+-- Keeper hut + meat crate -------------------------------------------------
+local HX, HZ = -42, 110
+local WOOD, DARK = C3(140, 100, 66), C3(85, 60, 40)
+part("HutFloor", V3(20, 0.5, 16), V3(HX, 0.25, HZ), DARK, Enum.Material.WoodPlanks)
+part("HutBack", V3(20, 10, 1), V3(HX, 5, HZ - 7.5), WOOD, Enum.Material.WoodPlanks)
+part("HutSideL", V3(1, 10, 16), V3(HX - 9.5, 5, HZ), WOOD, Enum.Material.WoodPlanks)
+part("HutSideR", V3(1, 10, 16), V3(HX + 9.5, 5, HZ), WOOD, Enum.Material.WoodPlanks)
+part("HutFrontL", V3(6, 10, 1), V3(HX - 7, 5, HZ + 7.5), WOOD, Enum.Material.WoodPlanks)
+part("HutFrontR", V3(6, 10, 1), V3(HX + 7, 5, HZ + 7.5), WOOD, Enum.Material.WoodPlanks)
+part("HutLintel", V3(8, 3, 1), V3(HX, 8.5, HZ + 7.5), WOOD, Enum.Material.WoodPlanks)
+part("HutRoof", V3(24, 1, 20), V3(HX, 10.5, HZ), C3(120, 40, 35), Enum.Material.Slate)
+local hutSign = part("HutSign", V3(12, 2.4, 0.5), V3(HX, 12.4, HZ + 9.8), DARK, Enum.Material.Wood)
+local hsg = new("SurfaceGui", {Face = Enum.NormalId.Front, CanvasSize = Vector2.new(600, 120), Parent = hutSign})
+new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "KEEPER'S HUT", Font = Enum.Font.GothamBold,
+	TextScaled = true, TextColor3 = C3(255, 235, 200), Parent = hsg})
+new("PointLight", {Color = C3(255, 200, 120), Range = 22, Brightness = 1.5, Parent = part("HutLamp", V3(1, 1, 1), V3(HX, 8, HZ), C3(255, 220, 150), Enum.Material.Neon)})
+
+local crate = part("MeatCrate", V3(5, 3.5, 5), V3(HX + 18, 1.75, HZ + 2), C3(120, 75, 45), Enum.Material.WoodPlanks)
+for i = 1, 4 do
+	part("Meat", V3(1.6, 1.6, 2.4), V3(HX + 16.5 + (i % 2) * 3, 4.2, HZ + 0.5 + math.floor(i / 2) * 2.6), C3(190, 50, 45), Enum.Material.SmoothPlastic, {Shape = Enum.PartType.Ball})
+end
+
+-- REX THE DINOSAUR (rig, VFX, sound) -------------------------------------
+local GY = 7.6
+local SKIN, SKIN_DARK = C3(86, 140, 72), C3(52, 92, 50)
+local BELLY, WHITE = C3(205, 188, 125), C3(240, 236, 225)
+local YELLOW, RED = C3(255, 200, 40), C3(255, 50, 30)
+
+local model = new("Model", {Name = "Dinosaur"})
+local joints = {}
+local function mk(name, size, color)
+	return new("Part", {Name = name, Size = size, Color = color, Material = Enum.Material.Slate, CanCollide = false, Massless = true, Parent = model})
+end
+local function join(name, p0, p1, c0, c1)
+	local m = new("Motor6D", {Name = name, Part0 = p0, Part1 = p1, C0 = c0, C1 = c1 or CF(), Parent = p0})
+	joints[name] = {m = m, c0 = c0}
+end
+local function pose(name, rx, ry, rz)
+	local j = joints[name]
+	j.m.C0 = j.c0 * CFrame.Angles(rx or 0, ry or 0, rz or 0)
+end
+
+local torso = mk("Torso", V3(4.5, 4, 9), SKIN)
+torso.Anchored = true
+model.PrimaryPart = torso
+local neck = mk("Neck", V3(2.4, 2.4, 4), SKIN)
+join("Neck", torso, neck, CF(0, 1.2, -4.2) * CFrame.Angles(math.rad(30), 0, 0), CF(0, 0, 2))
+local head = mk("Head", V3(3, 2.6, 4.6), SKIN)
+join("Head", neck, head, CF(0, 0, -2) * CFrame.Angles(math.rad(-38), 0, 0), CF(0, 0, 2.3))
+local jaw = mk("Jaw", V3(2.6, 0.8, 3.9), BELLY)
+join("Jaw", head, jaw, CF(0, -1.3, 2.1), CF(0, 0.4, 1.95))
+join("Teeth", head, mk("Teeth", V3(2.7, 0.4, 3.6), WHITE), CF(0, -1.45, -0.4))
+local eyes = {}
+for _, sx in ipairs({-1, 1}) do
+	local eye = mk("Eye", V3(0.7, 0.7, 0.7), YELLOW)
+	eye.Shape, eye.Material = Enum.PartType.Ball, Enum.Material.Neon
+	join("Eye" .. sx, head, eye, CF(sx * 1.3, 0.6, -1))
+	table.insert(eyes, eye)
+	join("Brow" .. sx, head, mk("Brow", V3(0.6, 0.45, 1.8), SKIN_DARK), CF(sx * 1.25, 1.1, -1))
+end
+local tail1 = mk("Tail1", V3(3.2, 3.2, 5), SKIN)
+join("Tail1", torso, tail1, CF(0, 0.4, 4.4), CF(0, 0, -2.5))
+local tail2 = mk("Tail2", V3(2.2, 2.2, 5), SKIN)
+join("Tail2", tail1, tail2, CF(0, 0, 2.5), CF(0, 0, -2.5))
+join("Tail3", tail2, mk("Tail3", V3(1.2, 1.2, 5), SKIN_DARK), CF(0, 0, 2.5), CF(0, 0, -2.5))
+for i, z in ipairs({-3.2, -1.2, 0.8, 2.8}) do
+	local h = 1.4 + (i % 2) * 0.8
+	join("Plate" .. i, torso, mk("Plate", V3(0.5, h, 1.6), SKIN_DARK), CF(0, 1.8 + h / 2, z))
+end
+local feet = {}
+local SIDES = {L = {-1, 0}, R = {1, pi}}
+for side, d in pairs(SIDES) do
+	local sx = d[1]
+	local thigh = mk("Thigh" .. side, V3(1.8, 3, 2.4), SKIN)
+	join("Hip" .. side, torso, thigh, CF(sx * 2.5, -1, 1.2), CF(0, 1.5, 0))
+	local shin = mk("Shin" .. side, V3(1.3, 3, 1.6), SKIN_DARK)
+	join("Knee" .. side, thigh, shin, CF(0, -1.5, 0.1), CF(0, 1.5, 0))
+	local foot = mk("Foot" .. side, V3(1.8, 0.6, 3.2), SKIN_DARK)
+	join("Ankle" .. side, shin, foot, CF(0, -1.5, 0), CF(0, 0.3, 0.9))
+	join("Claws" .. side, foot, mk("Claws", V3(1.7, 0.45, 0.6), WHITE), CF(0, -0.05, -1.7))
+	local arm = mk("Arm" .. side, V3(0.8, 2.2, 0.8), SKIN)
+	join("Shoulder" .. side, torso, arm, CF(sx * 2.2, 0.4, -3.4) * CFrame.Angles(math.rad(35), 0, 0), CF(0, 1.1, 0))
+	feet[side] = {part = foot}
+end
+
+-- Particles ------------------------------------------------------------------
+local SMOKE, FIRE = "rbxasset://textures/particles/smoke_main.dds", "rbxasset://textures/particles/fire_main.dds"
+local function grow(a, b) return NumberSequence.new({NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b)}) end
+local function fade(a) return NumberSequence.new({NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, 1)}) end
+local function emitter(parent, props)
+	props.Rate, props.Parent = 0, new("Attachment", {Position = parent[2], Parent = parent[1]})
+	return new("ParticleEmitter", props)
+end
+for _, f in pairs(feet) do
+	f.dust = emitter({f.part, V3(0, -0.3, -1)}, {Texture = SMOKE, Color = ColorSequence.new(C3(150, 125, 95)),
+		Size = grow(1.5, 5), Transparency = fade(0.35), Lifetime = NumberRange.new(0.8, 1.5), Speed = NumberRange.new(5, 10),
+		SpreadAngle = Vector2.new(60, 60), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40), Acceleration = V3(0, 2, 0)})
+end
+local MOUTH = {head, V3(0, -1, -2.3)}
+local mouthFire = emitter(MOUTH, {Texture = FIRE, Color = ColorSequence.new(C3(255, 190, 60), C3(200, 40, 10)), LightEmission = 1,
+	Size = grow(1, 6), Transparency = fade(0.1), Lifetime = NumberRange.new(0.5, 1), Speed = NumberRange.new(25, 40),
+	SpreadAngle = Vector2.new(18, 18), EmissionDirection = Enum.NormalId.Front})
+local mouthSmoke = emitter(MOUTH, {Texture = SMOKE, Color = ColorSequence.new(C3(60, 55, 55)), Size = grow(2, 8),
+	Transparency = fade(0.4), Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(10, 20),
+	SpreadAngle = Vector2.new(25, 25), EmissionDirection = Enum.NormalId.Front})
+local burst = emitter({torso, V3(0, -7.4, 0)}, {Texture = SMOKE, Color = ColorSequence.new(C3(160, 135, 100)), Size = grow(3, 12),
+	Transparency = fade(0.3), Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(25, 40),
+	SpreadAngle = Vector2.new(85, 85), EmissionDirection = Enum.NormalId.Top})
+local chew = emitter({head, V3(0, -1.4, -2)}, {Texture = SMOKE, Color = ColorSequence.new(C3(190, 50, 45)), Size = grow(0.5, 1.4),
+	Transparency = fade(0.2), Lifetime = NumberRange.new(0.4, 0.8), Speed = NumberRange.new(6, 12),
+	SpreadAngle = Vector2.new(50, 50), Acceleration = V3(0, -20, 0), EmissionDirection = Enum.NormalId.Bottom})
+
+-- Sound ------------------------------------------------------------------------
+local function sound(parent, id, vol, spd)
+	return new("Sound", {SoundId = id, Volume = vol, PlaybackSpeed = spd, RollOffMinDistance = 40, RollOffMaxDistance = 500, Parent = parent})
+end
+for _, f in pairs(feet) do
+	f.sound = sound(f.part, "rbxasset://sounds/action_footsteps_plastic.mp3", 1.6, 0.45)
+	new("EqualizerSoundEffect", {LowGain = 10, MidGain = -6, HighGain = -40, Parent = f.sound})
+end
+local roarA = sound(head, "rbxasset://sounds/impact_explosion_03.mp3", 1.8, 1)
+new("PitchShiftSoundEffect", {Octave = 0.5, Parent = roarA})
+new("ReverbSoundEffect", {DecayTime = 3, WetLevel = -4, Parent = roarA})
+local roarB = sound(head, "rbxasset://sounds/uuhhh.mp3", 2.2, 0.3)
+new("DistortionSoundEffect", {Level = 0.55, Parent = roarB})
+new("EqualizerSoundEffect", {LowGain = 8, MidGain = -4, HighGain = -30, Parent = roarB})
+local growl = sound(head, "rbxasset://sounds/uuhhh.mp3", 1.2, 0.22)
+new("DistortionSoundEffect", {Level = 0.7, Parent = growl})
+local chompS = sound(head, "rbxasset://sounds/snap.mp3", 1.4, 0.5)
+local alarmS = sound(park, "rbxasset://sounds/electronicpingshort.wav", 1.2, 1)
+alarmS.RollOffMaxDistance = 700
+local gateS = sound(park, "rbxasset://sounds/impact_explosion_03.mp3", 1.5, 0.6)
+model.Parent = workspace
+
+-- GAME LOGIC ---------------------------------------------------------------
+local DRAIN = 0.9            -- hunger lost per second (about 110 s from full to empty)
+local FEED_AMOUNT = 40
+local MAX_MEAT = 3
+local WALK, ROAM_SPEED, CHASE_SPEED = 9, 6, 17.5
+local KILL_RANGE = 9
+local TROUGH_POS = V3(41, GY, 0)
+local GATE_POS = V3(0, GY, 46)
+
+local hunger, state, clock = 100, "Roam", 0
+local pos, heading, speed, phase = V3(0, GY, -20), 0, 0, 0
+local target, idleT, stateT, nextGrowl = V3(-20, GY, -10), 0, 0, 10
+local roarT, roarFired, eatB, biteT, noTarget = nil, false, 0, 0, 0
+local lampOn, nextBeep = false, 0
+local stepL, stepR = math.floor((0 - pi / 2) / (2 * pi)), math.floor((0 + pi / 2) / (2 * pi))
+
+local function setState(s)
+	state, stateT = s, 0
+	workspace:SetAttribute("DinoState", s)
+end
+workspace:SetAttribute("Hunger", 100)
+workspace:SetAttribute("DinoState", "Roam")
+
+local function toast(player, text)
+	player:SetAttribute("Toast", text .. "|" .. tostring(math.random(1, 1e6)))
+end
+
+-- Players ----------------------------------------------------------------------
+local function setupPlayer(p)
+	local ls = new("Folder", {Name = "leaderstats", Parent = p})
+	new("IntValue", {Name = "Feedings", Value = 0, Parent = ls})
+	p:SetAttribute("Meat", 0)
+	p.CharacterAdded:Connect(function() p:SetAttribute("Meat", 0) end)
+end
+Players.PlayerAdded:Connect(setupPlayer)
+for _, p in ipairs(Players:GetPlayers()) do setupPlayer(p) end
+
+local function livePlayers()
+	local list = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		local c = p.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		if h and r and h.Health > 0 then table.insert(list, {p = p, h = h, r = r}) end
+	end
+	return list
+end
+
+-- Prompts --------------------------------------------------------------------------
+local function prompt(parent, action, object, hold)
+	return new("ProximityPrompt", {ActionText = action, ObjectText = object, KeyboardKeyCode = Enum.KeyCode.E,
+		HoldDuration = hold, MaxActivationDistance = 14, RequiresLineOfSight = false, Parent = parent})
+end
+local lastGrab = {}
+prompt(crate, "Grab Meat", "Meat Crate", 0.6).Triggered:Connect(function(p)
+	local n = p:GetAttribute("Meat") or 0
+	if n >= MAX_MEAT then toast(p, "Your hands are full. Go feed Rex!") return end
+	p:SetAttribute("Meat", n + 1)
+end)
+prompt(feeder, "Feed Rex", "Feeder", 0.4).Triggered:Connect(function(p)
+	local n = p:GetAttribute("Meat") or 0
+	if n <= 0 then toast(p, "You need meat. Grab some from the crate by the hut.") return end
+	if state ~= "Roam" then toast(p, state == "Chase" and "Too late. RUN!" or "Rex is busy right now.") return end
+	if hunger >= 90 then toast(p, "Rex isn't hungry yet.") return end
+	p:SetAttribute("Meat", n - 1)
+	local fed = p:FindFirstChild("leaderstats") and p.leaderstats:FindFirstChild("Feedings")
+	if fed then fed.Value += 1 end
+	setState("GoFeed")
+end)
+
+-- Effects -----------------------------------------------------------------------------
+local function thud(side)
+	local f = feet[side]
+	f.sound.TimePosition = 0
+	f.sound:Play()
+	f.dust:Emit(8)
+end
+local function roarFx(big)
+	roarA:Play() roarB:Play()
+	mouthFire:Emit(big and 90 or 40) mouthSmoke:Emit(40) burst:Emit(70)
+	workspace:SetAttribute("RoarTick", (workspace:GetAttribute("RoarTick") or 0) + 1)
+	flash.Brightness, flash.Contrast = 0.25, 0.4
+	TweenService:Create(flash, TweenInfo.new(0.9), {Brightness = 0, Contrast = 0}):Play()
+	local dome = new("Part", {Shape = Enum.PartType.Ball, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+		Material = Enum.Material.ForceField, Color = C3(255, 170, 90), Transparency = 0.35, Size = V3(6, 6, 6),
+		CFrame = CF(pos.X, 2, pos.Z), Parent = workspace})
+	TweenService:Create(dome, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = V3(130, 130, 130), Transparency = 1}):Play()
+	Debris:AddItem(dome, 1.6)
+end
+local function startRoar() roarT, roarFired = 0, false end
+
+local function setAlarm(on)
+	lampOn = on
+	if not on then
+		for _, l in ipairs(lamps) do l.Color = C3(90, 20, 20) l.PointLight.Brightness = 0 end
+	end
+end
+
+local function resetPark()
+	hunger = 100
+	setAlarm(false)
+	tweenGate(0, 1.2)
+	pos, heading, speed, target = V3(0, GY, -20), 0, 0, V3(-20, GY, -10)
+	for _, p in ipairs(Players:GetPlayers()) do
+		local fed = p:FindFirstChild("leaderstats") and p.leaderstats:FindFirstChild("Feedings")
+		if fed then fed.Value = 0 end
+		toast(p, "Rex is back in his pen. Keep him fed!")
+	end
+	setState("Roam")
+end
+
+local function breakout()
+	setState("Breakout")
+	setAlarm(true)
+	gateS:Play()
+	tweenGate(1, 1.4)
+	startRoar()
+	for _, p in ipairs(Players:GetPlayers()) do toast(p, "CONTAINMENT BREACH! Rex is out!") end
+end
+
+-- Main loop ------------------------------------------------------------------------------
+local function moveToward(goal, spd, dt, turnRate)
+	local d = V3(goal.X - pos.X, 0, goal.Z - pos.Z)
+	if d.Magnitude < 0.01 then return 0 end
+	local want = math.atan2(-d.X, -d.Z)
+	local diff = (want - heading + pi) % (2 * pi) - pi
+	heading += math.clamp(diff, -turnRate * dt, turnRate * dt)
+	local step = min(spd * dt, d.Magnitude)
+	pos += V3(-sin(heading), 0, -cos(heading)) * step
+	return d.Magnitude
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	dt = min(dt, 0.1)
+	clock += dt
+	stateT += dt
+	local goalSpeed, wantEat = 0, 0
+
+	-- Hunger drain + escalation
+	if state == "Roam" or state == "GoFeed" then
+		hunger = max(0, hunger - DRAIN * dt)
+		if hunger <= 0 then breakout() end
+	end
+	workspace:SetAttribute("Hunger", math.floor(hunger * 10) / 10)
+	if (state == "Roam" or state == "GoFeed") and hunger < 40 and clock > nextGrowl then
+		nextGrowl = clock + 9
+		growl:Play()
+	end
+	local danger = hunger < 20 and state == "Roam"
+	if danger or state == "Breakout" or state == "Chase" then setAlarm(true) end
+	if not (danger or state == "Breakout" or state == "Chase") and lampOn then setAlarm(false) end
+	if lampOn then
+		local on = sin(clock * 9) > 0
+		for _, l in ipairs(lamps) do
+			l.Color = on and C3(255, 40, 30) or C3(90, 20, 20)
+			l.PointLight.Brightness = on and 6 or 0
+		end
+		if clock > nextBeep then
+			nextBeep = clock + 0.45
+			alarmS.PlaybackSpeed = (math.floor(clock / 0.45) % 2 == 0) and 0.9 or 1.3
+			alarmS:Play()
+		end
+	end
+
+	-- State behaviour
+	if state == "Roam" then
+		if danger then
+			target = GATE_POS
+			local d = moveToward(target, ROAM_SPEED + 3, dt, 1.6)
+			goalSpeed = d > 2 and ROAM_SPEED + 3 or 0
+			if d <= 2 then heading += (sin(clock * 12) * 0.02) end
+		else
+			idleT -= dt
+			local d = V3(target.X - pos.X, 0, target.Z - pos.Z).Magnitude
+			if idleT > 0 then
+				goalSpeed = 0
+			elseif d < 4 then
+				target = V3(rng:NextNumber(-45, 38), GY, rng:NextNumber(-45, 40))
+				idleT = rng:NextNumber(1.5, 4)
+			else
+				local sp = hunger < 40 and ROAM_SPEED + 2 or ROAM_SPEED
+				moveToward(target, sp, dt, 1)
+				goalSpeed = sp
+			end
+		end
+	elseif state == "GoFeed" then
+		local d = moveToward(TROUGH_POS, ROAM_SPEED + 4, dt, 1.4)
+		goalSpeed = ROAM_SPEED + 4
+		if d < 1.5 then goalSpeed = 0 setState("Eating") end
+	elseif state == "Eating" then
+		local diff = (-pi / 2 - heading + pi) % (2 * pi) - pi
+		heading += math.clamp(diff, -2 * dt, 2 * dt)
+		wantEat = 1
+		if math.floor(stateT * 3) ~= math.floor((stateT - dt) * 3) then chompS:Play() chew:Emit(5) end
+		if stateT > 3.5 then
+			hunger = min(100, hunger + FEED_AMOUNT)
+			startRoar()
+			setState("Roam")
+			idleT = 2
+		end
+	elseif state == "Breakout" then
+		goalSpeed = 0
+		if stateT > 2 then setState("Chase") end
+	elseif state == "Chase" then
+		local list = livePlayers()
+		local best, bestD
+		for _, e in ipairs(list) do
+			local d = V3(e.r.Position.X - pos.X, 0, e.r.Position.Z - pos.Z).Magnitude
+			if not bestD or d < bestD then best, bestD = e, d end
+		end
+		if biteT > 0 then
+			biteT -= dt
+			goalSpeed = 0
+		elseif best then
+			noTarget = 0
+			moveToward(best.r.Position, CHASE_SPEED, dt, 3)
+			goalSpeed = CHASE_SPEED
+			if bestD < KILL_RANGE then
+				biteT = 1.3
+				best.h.Health = 0
+				startRoar()
+			end
+		else
+			noTarget += dt
+			if noTarget > 4 then noTarget = 0 resetPark() end
+		end
+	end
+
+	-- Locomotion
+	speed += (goalSpeed - speed) * min(1, dt * 4)
+	if speed < 0.05 then speed = 0 end
+	local sf = min(1, speed / WALK) * (state == "Chase" and 1.15 or 1)
+	if speed > 0 then phase += dt * speed * 0.42 end
+	local sL, sR = math.floor((phase - pi / 2) / (2 * pi)), math.floor((phase + pi / 2) / (2 * pi))
+	if sL ~= stepL then stepL = sL if sf > 0.3 then thud("L") end end
+	if sR ~= stepR then stepR = sR if sf > 0.3 then thud("R") end end
+	for side, d in pairs(SIDES) do
+		local ph = phase + d[2]
+		local th = 0.6 * sf * sin(ph)
+		local kn = -0.95 * sf * max(0, cos(ph))
+		pose("Hip" .. side, th) pose("Knee" .. side, kn) pose("Ankle" .. side, -(th + kn))
+		pose("Shoulder" .. side, 0.15 * sin(clock * 2 + d[2]))
+	end
+
+	-- Roar / eat / bite animation
+	local e = 0
+	if roarT then
+		roarT += dt
+		e = roarT < 0.4 and roarT / 0.4 or (roarT < 1.7 and 1 or max(0, (2.2 - roarT) / 0.5))
+		if not roarFired and roarT >= 0.4 then roarFired = true roarFx(state ~= "Roam") end
+		if roarT >= 2.2 then roarT = nil end
+	end
+	eatB += (wantEat - eatB) * min(1, dt * 6)
+	local shake = 0.04 * e * sin(clock * 55)
+	local bounce = sin(phase * 2) * sf
+	local chomp = abs(sin(clock * 9)) * eatB
+	pose("Neck", 0.06 * bounce + 0.03 * sin(clock * 1.7) + 0.45 * e + shake - 0.8 * eatB)
+	pose("Head", -0.12 * bounce + 0.5 * e + shake - 0.45 * eatB)
+	pose("Jaw", -(0.05 + 0.7 * e + 0.45 * chomp + (biteT > 0 and 0.5 * abs(sin(biteT * 10)) or 0)))
+	for i = 1, 3 do
+		pose("Tail" .. i, -0.08 * e * i, 0.08 * sin(clock * 1.3 - i) + 0.16 * sf * sin(phase - i * 0.7))
+	end
+	local angry = (state == "Chase" or state == "Breakout") and 1 or max(e, hunger < 25 and 0.6 or 0)
+	for _, eye in ipairs(eyes) do eye.Color = YELLOW:Lerp(RED, angry) end
+
+	local bob = 0.4 * abs(cos(phase)) * sf
+	model:PivotTo(CF(pos + V3(0, bob, 0)) * CFrame.Angles(0, heading, 0) * CFrame.Angles(0.04 * bounce, 0, 0.03 * sin(phase) * sf))
+end)
+
+-- Opening message
+task.delay(3, function()
+	for _, p in ipairs(Players:GetPlayers()) do
+		toast(p, "Grab meat at the crate by the hut, then feed Rex at the feeder.")
+	end
+end)
+Players.PlayerAdded:Connect(function(p)
+	task.delay(4, function() toast(p, "Grab meat at the crate by the hut, then feed Rex at the feeder.") end)
+end)
+]]></ProtectedString>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="StarterGui" referent="RBX4">
+		<Properties><string name="Name">StarterGui</string></Properties>
+		<Item class="LocalScript" referent="RBX5">
+			<Properties>
+				<string name="Name">KeeperHUD</string>
+				<ProtectedString name="Source"><![CDATA[-- KEEPER HUD (client) ---------------------------------------------------------
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+local C3 = Color3.fromRGB
+
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "KeeperHUD", false, true
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function mk(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent or gui
+	return o
+end
+local function round(o, r) mk("UICorner", {CornerRadius = UDim.new(0, r or 8)}, o) end
+local FONT = Enum.Font.GothamBold
+
+local vignette = mk("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = C3(255, 20, 10), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0})
+
+local panel = mk("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.fromOffset(380, 78),
+	BackgroundColor3 = C3(22, 26, 22), BackgroundTransparency = 0.15, BorderSizePixel = 0})
+round(panel, 10)
+mk("TextLabel", {Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 16), BackgroundTransparency = 1, Text = "REX  HUNGER",
+	Font = FONT, TextSize = 13, TextColor3 = C3(200, 210, 190), TextXAlignment = Enum.TextXAlignment.Left}, panel)
+local pct = mk("TextLabel", {Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 16), BackgroundTransparency = 1, Text = "100%",
+	Font = FONT, TextSize = 13, TextColor3 = C3(255, 255, 255), TextXAlignment = Enum.TextXAlignment.Right}, panel)
+local track = mk("Frame", {Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -28, 0, 20), BackgroundColor3 = C3(50, 55, 50), BorderSizePixel = 0}, panel)
+round(track, 6)
+local fill = mk("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = C3(90, 200, 90), BorderSizePixel = 0}, track)
+round(fill, 6)
+local status = mk("TextLabel", {Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 18), BackgroundTransparency = 1, Text = "",
+	Font = FONT, TextSize = 14, TextColor3 = C3(255, 255, 255), TextXAlignment = Enum.TextXAlignment.Left}, panel)
+
+local meatBox = mk("Frame", {AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -16), Size = UDim2.fromOffset(190, 52),
+	BackgroundColor3 = C3(22, 26, 22), BackgroundTransparency = 0.15, BorderSizePixel = 0})
+round(meatBox, 10)
+local meatLabel = mk("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "MEAT  0 / 3", Font = FONT, TextSize = 22,
+	TextColor3 = C3(240, 120, 100)}, meatBox)
+
+local hint = mk("TextLabel", {Position = UDim2.fromOffset(16, 16), Size = UDim2.fromOffset(300, 70), BackgroundTransparency = 1,
+	Text = "KEEPER DUTY\n1. Grab meat at the crate by the hut\n2. Feed Rex at the east feeder\nIf he starves, he escapes.", Font = Enum.Font.Gotham,
+	TextSize = 14, TextColor3 = C3(255, 245, 220), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top})
+mk("UIStroke", {Thickness = 1.2, Color = C3(0, 0, 0), Transparency = 0.3}, hint)
+
+local toastL = mk("TextLabel", {AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -90), Size = UDim2.fromOffset(520, 40),
+	BackgroundColor3 = C3(22, 26, 22), BackgroundTransparency = 1, TextTransparency = 1, Text = "", Font = FONT, TextSize = 18, TextColor3 = C3(255, 255, 255)})
+round(toastL, 8)
+
+local over = mk("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = C3(0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 5})
+local overT = mk("TextLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(700, 120),
+	BackgroundTransparency = 1, TextTransparency = 1, Text = "YOU WERE EATEN", Font = Enum.Font.GothamBlack, TextSize = 72, TextColor3 = C3(220, 30, 25), ZIndex = 6}, over)
+
+-- Toasts
+local toastId = 0
+local function showToast(text)
+	toastId += 1
+	local id = toastId
+	toastL.Text = text
+	toastL.TextTransparency, toastL.BackgroundTransparency = 0, 0.2
+	task.delay(3.5, function()
+		if id == toastId then
+			TweenService:Create(toastL, TweenInfo.new(0.5), {TextTransparency = 1, BackgroundTransparency = 1}):Play()
+		end
+	end)
+end
+player:GetAttributeChangedSignal("Toast"):Connect(function()
+	local v = player:GetAttribute("Toast")
+	if v then showToast(string.split(v, "|")[1]) end
+end)
+
+-- Death screen
+local function hook(char)
+	local hum = char:WaitForChild("Humanoid")
+	over.BackgroundTransparency, overT.TextTransparency = 1, 1
+	hum.Died:Connect(function()
+		local s = workspace:GetAttribute("DinoState")
+		overT.Text = (s == "Chase" or s == "Breakout") and "YOU WERE EATEN" or "YOU DIED"
+		TweenService:Create(over, TweenInfo.new(0.6), {BackgroundTransparency = 0.35}):Play()
+		TweenService:Create(overT, TweenInfo.new(0.6), {TextTransparency = 0}):Play()
+	end)
+end
+player.CharacterAdded:Connect(hook)
+if player.Character then hook(player.Character) end
+
+-- Camera shake when Rex roars
+workspace:GetAttributeChangedSignal("RoarTick"):Connect(function()
+	local char, dino = player.Character, workspace:FindFirstChild("Dinosaur")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not (hum and root and dino and dino.PrimaryPart) then return end
+	local dist = (root.Position - dino.PrimaryPart.Position).Magnitude
+	local power = math.clamp(1 - dist / 220, 0, 1) * 1.1
+	if power <= 0.02 then return end
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local k = 1 - (os.clock() - t0) / 0.8
+		if k <= 0 or not hum.Parent then
+			if hum.Parent then hum.CameraOffset = Vector3.zero end
+			conn:Disconnect()
+			return
+		end
+		hum.CameraOffset = Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * 2 * power * k
+	end)
+end)
+
+-- Per-frame HUD
+RunService.RenderStepped:Connect(function()
+	local hunger = workspace:GetAttribute("Hunger") or 100
+	local state = workspace:GetAttribute("DinoState") or "Roam"
+	fill.Size = UDim2.fromScale(math.clamp(hunger / 100, 0, 1), 1)
+	local c = hunger > 50 and C3(90, 200, 90):Lerp(C3(240, 210, 60), (100 - hunger) / 50)
+		or C3(240, 210, 60):Lerp(C3(230, 50, 40), (50 - hunger) / 50)
+	fill.BackgroundColor3 = c
+	pct.Text = math.floor(hunger) .. "%"
+	local msg
+	if state == "Chase" then msg = "RUN! Rex has escaped!"
+	elseif state == "Breakout" then msg = "CONTAINMENT BREACH!"
+	elseif state == "GoFeed" then msg = "Rex smells the meat..."
+	elseif state == "Eating" then msg = "Rex is eating."
+	elseif hunger > 60 then msg = "Rex is calm."
+	elseif hunger > 40 then msg = "Rex is getting hungry."
+	elseif hunger > 20 then msg = "Rex is HUNGRY. Feed him!"
+	else msg = "DANGER! Rex is raging at the gate!" end
+	status.Text = msg
+	status.TextColor3 = (hunger < 40 or state == "Chase" or state == "Breakout") and C3(255, 120, 100) or C3(220, 230, 210)
+	meatLabel.Text = "MEAT  " .. (player:GetAttribute("Meat") or 0) .. " / 3"
+	local alarm = hunger < 25 or state == "Chase" or state == "Breakout"
+	vignette.BackgroundTransparency = alarm and (0.9 + 0.06 * math.sin(os.clock() * 6)) or 1
+end)
+]]></ProtectedString>
+			</Properties>
+		</Item>
+	</Item>
+</roblox>
