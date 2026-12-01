@@ -1,0 +1,742 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<Item class="Workspace" referent="RBX0">
+		<Properties>
+			<string name="Name">Workspace</string>
+		</Properties>
+		<Item class="Part" referent="RBX1">
+			<Properties>
+				<string name="Name">Baseplate</string>
+				<bool name="Anchored">true</bool>
+				<Color3uint8 name="Color3uint8">4280821800</Color3uint8>
+				<Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3>
+				<CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+			</Properties>
+		</Item>
+		<Item class="SpawnLocation" referent="RBX2">
+			<Properties>
+				<string name="Name">SpawnLocation</string>
+				<bool name="Anchored">true</bool>
+				<int name="Duration">0</int>
+				<Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3>
+				<CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>-90</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="ReplicatedStorage" referent="RBX3">
+		<Properties>
+			<string name="Name">ReplicatedStorage</string>
+		</Properties>
+	</Item>
+	<Item class="ServerScriptService" referent="RBX4">
+		<Properties>
+			<string name="Name">ServerScriptService</string>
+		</Properties>
+		<Item class="Script" referent="RBX5">
+			<Properties>
+				<string name="Name">GameServer</string>
+				<ProtectedString name="Source"><![CDATA[--// SPIDER NEST - server logic
+-- Buy eggs -> plant on webs -> they grow into spiders -> harvest -> sell for coins.
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local DataStoreService = game:GetService("DataStoreService")
+
+local RESTOCK_SECONDS = 60
+local START_COINS = 30
+local PLOT_COUNT = 6
+
+local EGGS = {
+	{name = "Cellar Spider",      cost = 10,    grow = 15,  value = 22,     chance = 1,    smin = 4, smax = 9, color = Color3.fromRGB(140, 110, 80), scale = 0.7},
+	{name = "House Spider",       cost = 60,    grow = 40,  value = 150,    chance = 0.9,  smin = 2, smax = 6, color = Color3.fromRGB(110, 80, 60),  scale = 0.85},
+	{name = "Jumping Spider",     cost = 250,   grow = 80,  value = 650,    chance = 0.6,  smin = 1, smax = 4, color = Color3.fromRGB(60, 60, 75),   scale = 0.9},
+	{name = "Tarantula",          cost = 1200,  grow = 150, value = 3400,   chance = 0.35, smin = 1, smax = 3, color = Color3.fromRGB(95, 55, 40),   scale = 1.3},
+	{name = "Black Widow",        cost = 6000,  grow = 240, value = 18000,  chance = 0.15, smin = 1, smax = 2, color = Color3.fromRGB(15, 15, 18),   scale = 1.0},
+	{name = "Golden Orb Weaver",  cost = 30000, grow = 420, value = 100000, chance = 0.06, smin = 1, smax = 1, color = Color3.fromRGB(230, 180, 40), scale = 1.2},
+}
+
+local EGG_BY_NAME = {}
+for _, e in ipairs(EGGS) do EGG_BY_NAME[e.name] = e end
+
+local function key(n) return (n:gsub("%s", "")) end
+
+--// Atmosphere
+Lighting.ClockTime = 0
+Lighting.Brightness = 1
+Lighting.Ambient = Color3.fromRGB(70, 50, 95)
+Lighting.OutdoorAmbient = Color3.fromRGB(70, 50, 95)
+Lighting.FogColor = Color3.fromRGB(20, 15, 30)
+Lighting.FogEnd = 700
+
+local base = workspace:FindFirstChild("Baseplate")
+if base then
+	base.Color = Color3.fromRGB(28, 24, 36)
+	base.Material = Enum.Material.Slate
+end
+
+--// Shared data for the client
+local Remotes = Instance.new("Folder")
+Remotes.Name = "Remotes"
+Remotes.Parent = RS
+
+local function newRemote(name)
+	local r = Instance.new("RemoteEvent")
+	r.Name = name
+	r.Parent = Remotes
+	return r
+end
+local BuyEgg = newRemote("BuyEgg")
+local SelectEgg = newRemote("SelectEgg")
+local SellAll = newRemote("SellAll")
+local Notify = newRemote("Notify")
+
+local list = {}
+for _, e in ipairs(EGGS) do
+	table.insert(list, {name = e.name, cost = e.cost, grow = e.grow, value = e.value})
+end
+local eggData = Instance.new("StringValue")
+eggData.Name = "EggData"
+eggData.Value = HttpService:JSONEncode(list)
+eggData.Parent = RS
+
+--// Shop stock (shared per server, restocks on a timer)
+local function restock()
+	for _, e in ipairs(EGGS) do
+		local n = 0
+		if math.random() <= e.chance then
+			n = math.random(e.smin, e.smax)
+		end
+		RS:SetAttribute("Stock_" .. key(e.name), n)
+	end
+	RS:SetAttribute("NextRestock", workspace:GetServerTimeNow() + RESTOCK_SECONDS)
+end
+restock()
+task.spawn(function()
+	while true do
+		task.wait(RESTOCK_SECONDS)
+		restock()
+	end
+end)
+
+--// Mutations
+local function rollMutation()
+	local r = math.random()
+	if r < 0.01 then
+		return {name = "Golden", mult = 6, color = Color3.fromRGB(255, 200, 40), material = Enum.Material.Neon}
+	elseif r < 0.04 then
+		return {name = "Albino", mult = 3, color = Color3.fromRGB(245, 245, 245), material = Enum.Material.SmoothPlastic}
+	elseif r < 0.12 then
+		return {name = "Glowing", mult = 2, color = Color3.fromRGB(120, 255, 80), material = Enum.Material.Neon}
+	end
+	return {name = "Normal", mult = 1}
+end
+
+--// Spider visuals
+local visuals = Instance.new("Folder")
+visuals.Name = "Spiders"
+visuals.Parent = workspace
+
+local function mkPart(parent, shape, size, cf, color, material)
+	local p = Instance.new("Part")
+	p.Shape = shape
+	p.Size = size
+	p.CFrame = cf
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Color = color
+	p.Material = material
+	p.Parent = parent
+	return p
+end
+
+local function buildSpider(basePos, s, color, material, yaw)
+	local m = Instance.new("Model")
+	m.Name = "Spider"
+	local frame = CFrame.new(basePos + Vector3.new(0, 1.1 * s, 0)) * CFrame.Angles(0, yaw, 0)
+	local Ball, Block = Enum.PartType.Ball, Enum.PartType.Block
+	mkPart(m, Ball, Vector3.new(1, 1, 1) * 1.8 * s, frame, color, material)
+	mkPart(m, Ball, Vector3.new(1, 1, 1) * 1.2 * s, frame * CFrame.new(0, 0.1 * s, -1.3 * s), color, material)
+	mkPart(m, Ball, Vector3.new(1, 1, 1) * 2.4 * s, frame * CFrame.new(0, 0.2 * s, 1.7 * s), color, material)
+	for _, sx in ipairs({-1, 1}) do
+		mkPart(m, Ball, Vector3.new(1, 1, 1) * 0.28 * s, frame * CFrame.new(sx * 0.3 * s, 0.3 * s, -1.85 * s), Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
+		for _, deg in ipairs({35, 70, 110, 145}) do
+			local lf = frame * CFrame.Angles(0, math.rad(deg) * sx, 0) * CFrame.new(0, -0.1 * s, -1.9 * s) * CFrame.Angles(math.rad(-35), 0, 0)
+			mkPart(m, Block, Vector3.new(0.22 * s, 0.22 * s, 3.4 * s), lf, color, material)
+		end
+	end
+	m.Parent = visuals
+	return m
+end
+
+local function buildEgg(basePos, s)
+	local m = Instance.new("Model")
+	m.Name = "Egg"
+	mkPart(m, Enum.PartType.Ball, Vector3.new(1, 1, 1) * 1.6 * s, CFrame.new(basePos + Vector3.new(0, 0.8 * s, 0)), Color3.fromRGB(235, 235, 225), Enum.Material.SmoothPlastic)
+	m.Parent = visuals
+	return m
+end
+
+--// Plots
+local plotsFolder = Instance.new("Folder")
+plotsFolder.Name = "Plots"
+plotsFolder.Parent = workspace
+
+local plots = {}
+local Data = {}
+
+local function render(tile)
+	if tile.model then tile.model:Destroy() tile.model = nil end
+	if not tile.busy then return end
+	local egg = tile.egg
+	local mut = tile.mut
+	local basePos = tile.part.Position + Vector3.new(0, 0.2, 0)
+	local s = egg.scale * tile.size
+	if tile.stage == 0 then
+		tile.model = buildEgg(basePos, s)
+	else
+		local color = mut.color or egg.color
+		local material = mut.material or Enum.Material.SmoothPlastic
+		local scale = (tile.stage == 1) and s * 0.55 or s
+		tile.model = buildSpider(basePos, scale, color, material, tile.yaw)
+	end
+end
+
+local function clearTile(tile)
+	tile.busy = false
+	tile.ready = false
+	tile.egg = nil
+	tile.stage = -1
+	if tile.model then tile.model:Destroy() tile.model = nil end
+	tile.label.Parent.Enabled = false
+end
+
+local function updateTile(tile)
+	local egg = tile.egg
+	local elapsed = os.clock() - tile.plantedAt
+	local progress = elapsed / egg.grow
+	local stage = 0
+	if progress >= 1 then stage = 2 elseif progress >= 0.5 then stage = 1 end
+	if stage ~= tile.stage then
+		tile.stage = stage
+		render(tile)
+	end
+	if stage == 2 then
+		tile.ready = true
+		local m = (tile.mut.name ~= "Normal") and (tile.mut.name .. " ") or ""
+		tile.label.Text = "READY! " .. m .. egg.name
+		tile.label.TextColor3 = Color3.fromRGB(255, 225, 90)
+	else
+		tile.label.Text = egg.name .. "  " .. math.ceil(egg.grow - elapsed) .. "s"
+		tile.label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	end
+end
+
+local function sync(player)
+	local d = Data[player]
+	if not d then return end
+	for _, e in ipairs(EGGS) do
+		player:SetAttribute("Egg_" .. key(e.name), d.eggs[e.name] or 0)
+	end
+	local total = 0
+	for _, sp in ipairs(d.spiders) do total += sp.value end
+	player:SetAttribute("SpiderCount", #d.spiders)
+	player:SetAttribute("SpiderValue", total)
+	player:SetAttribute("Selected", d.selected or "")
+end
+
+local function autoSelect(d)
+	if d.selected and (d.eggs[d.selected] or 0) > 0 then return end
+	d.selected = nil
+	for _, e in ipairs(EGGS) do
+		if (d.eggs[e.name] or 0) > 0 then
+			d.selected = e.name
+			return
+		end
+	end
+end
+
+local function onTileClicked(player, tile)
+	local d = Data[player]
+	if not d or tile.plot.owner ~= player then return end
+	if not tile.busy then
+		local sel = d.selected
+		if not sel or (d.eggs[sel] or 0) < 1 then
+			Notify:FireClient(player, "Select an egg first! Open the Egg Shop to buy some.")
+			return
+		end
+		d.eggs[sel] -= 1
+		tile.busy = true
+		tile.ready = false
+		tile.egg = EGG_BY_NAME[sel]
+		tile.plantedAt = os.clock()
+		tile.size = math.floor((0.8 + math.random() * 0.7) * 100) / 100
+		tile.mut = rollMutation()
+		tile.yaw = math.random() * math.pi * 2
+		tile.stage = -1
+		tile.label.Parent.Enabled = true
+		autoSelect(d)
+		sync(player)
+		updateTile(tile)
+	elseif tile.ready then
+		local egg = tile.egg
+		local value = math.floor(egg.value * tile.size * tile.mut.mult)
+		table.insert(d.spiders, {name = egg.name, value = value, mut = tile.mut.name})
+		local m = (tile.mut.name ~= "Normal") and (tile.mut.name .. " ") or ""
+		Notify:FireClient(player, "Harvested a " .. m .. egg.name .. " (size " .. tile.size .. ") worth " .. value .. " coins!")
+		clearTile(tile)
+		sync(player)
+	end
+end
+
+for i = 1, PLOT_COUNT do
+	local origin = Vector3.new((i - 3.5) * 60, 0, 0)
+	local plot = {origin = origin, owner = nil, tiles = {}}
+
+	local pad = Instance.new("Part")
+	pad.Name = "Plot" .. i
+	pad.Anchored = true
+	pad.Size = Vector3.new(44, 1, 44)
+	pad.Position = origin + Vector3.new(0, 0.5, 0)
+	pad.Color = Color3.fromRGB(45, 38, 58)
+	pad.Material = Enum.Material.Slate
+	pad.Parent = plotsFolder
+
+	local signPart = Instance.new("Part")
+	signPart.Name = "Sign"
+	signPart.Anchored = true
+	signPart.CanCollide = false
+	signPart.CanQuery = false
+	signPart.Transparency = 1
+	signPart.Size = Vector3.new(1, 1, 1)
+	signPart.Position = origin + Vector3.new(0, 14, -26)
+	signPart.Parent = plotsFolder
+	local sg = Instance.new("BillboardGui")
+	sg.Size = UDim2.new(0, 260, 0, 50)
+	sg.AlwaysOnTop = false
+	sg.MaxDistance = 250
+	sg.Parent = signPart
+	local st = Instance.new("TextLabel")
+	st.Size = UDim2.new(1, 0, 1, 0)
+	st.BackgroundTransparency = 1
+	st.Font = Enum.Font.GothamBold
+	st.TextScaled = true
+	st.TextColor3 = Color3.fromRGB(200, 170, 255)
+	st.TextStrokeTransparency = 0
+	st.Text = "Free Nest"
+	st.Parent = sg
+	plot.sign = st
+
+	for r = 1, 3 do
+		for c = 1, 4 do
+			local p = Instance.new("Part")
+			p.Name = "Web"
+			p.Anchored = true
+			p.Size = Vector3.new(8, 0.4, 8)
+			p.Position = origin + Vector3.new((c - 2.5) * 10, 1.2, (r - 2) * 10)
+			p.Color = Color3.fromRGB(210, 210, 225)
+			p.Material = Enum.Material.Fabric
+			p.Transparency = 0.35
+			p.Parent = pad
+
+			local cd = Instance.new("ClickDetector")
+			cd.MaxActivationDistance = 40
+			cd.Parent = p
+
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.new(0, 190, 0, 34)
+			bb.StudsOffset = Vector3.new(0, 7, 0)
+			bb.MaxDistance = 70
+			bb.Enabled = false
+			bb.Parent = p
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, 0, 1, 0)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.GothamBold
+			lbl.TextScaled = true
+			lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+			lbl.TextStrokeTransparency = 0
+			lbl.Text = ""
+			lbl.Parent = bb
+
+			local tile = {part = p, plot = plot, label = lbl, busy = false, stage = -1}
+			table.insert(plot.tiles, tile)
+			cd.MouseClick:Connect(function(player)
+				onTileClicked(player, tile)
+			end)
+		end
+	end
+	plots[i] = plot
+end
+
+-- Growth loop
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, plot in ipairs(plots) do
+			if plot.owner then
+				for _, tile in ipairs(plot.tiles) do
+					if tile.busy then updateTile(tile) end
+				end
+			end
+		end
+	end
+end)
+
+--// Saving (coins only; needs "Enable Studio Access to API Services" to work in Studio)
+local store
+pcall(function() store = DataStoreService:GetDataStore("SpiderNestV1") end)
+
+local function save(player)
+	local ls = player:FindFirstChild("leaderstats")
+	if not store or not ls then return end
+	pcall(function()
+		store:SetAsync("u" .. player.UserId, ls.Coins.Value)
+	end)
+end
+
+--// Remotes
+BuyEgg.OnServerEvent:Connect(function(player, name)
+	local d = Data[player]
+	if not d or type(name) ~= "string" then return end
+	local egg = EGG_BY_NAME[name]
+	if not egg then return end
+	local stockKey = "Stock_" .. key(name)
+	local stock = RS:GetAttribute(stockKey) or 0
+	if stock <= 0 then
+		Notify:FireClient(player, egg.name .. " is out of stock! Wait for the restock.")
+		return
+	end
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then return end
+	if ls.Coins.Value < egg.cost then
+		Notify:FireClient(player, "Not enough coins for " .. egg.name .. ".")
+		return
+	end
+	ls.Coins.Value -= egg.cost
+	RS:SetAttribute(stockKey, stock - 1)
+	d.eggs[name] = (d.eggs[name] or 0) + 1
+	autoSelect(d)
+	sync(player)
+end)
+
+SelectEgg.OnServerEvent:Connect(function(player, name)
+	local d = Data[player]
+	if not d or type(name) ~= "string" then return end
+	if (d.eggs[name] or 0) > 0 then
+		d.selected = name
+		sync(player)
+	end
+end)
+
+SellAll.OnServerEvent:Connect(function(player)
+	local d = Data[player]
+	local ls = player:FindFirstChild("leaderstats")
+	if not d or not ls then return end
+	if #d.spiders == 0 then
+		Notify:FireClient(player, "You have no spiders to sell. Harvest some first!")
+		return
+	end
+	local total = 0
+	for _, sp in ipairs(d.spiders) do total += sp.value end
+	local count = #d.spiders
+	d.spiders = {}
+	ls.Coins.Value += total
+	sync(player)
+	Notify:FireClient(player, "Sold " .. count .. " spiders for " .. total .. " coins!")
+end)
+
+--// Players
+local function spawnAt(player, char)
+	local d = Data[player]
+	if not d then return end
+	local hrp = char:WaitForChild("HumanoidRootPart", 10)
+	if not hrp then return end
+	task.wait(0.1)
+	char:PivotTo(CFrame.new(d.plot.origin + Vector3.new(0, 4, 30), d.plot.origin + Vector3.new(0, 4, 0)))
+end
+
+local function onPlayerAdded(player)
+	local plot
+	for _, p in ipairs(plots) do
+		if not p.owner then plot = p break end
+	end
+	if not plot then
+		player:Kick("This server is full. Try another one!")
+		return
+	end
+	plot.owner = player
+	plot.sign.Text = player.Name .. "'s Nest"
+
+	local d = {eggs = {["Cellar Spider"] = 1}, spiders = {}, selected = "Cellar Spider", plot = plot}
+	Data[player] = d
+
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"
+	coins.Value = START_COINS
+	coins.Parent = ls
+	ls.Parent = player
+
+	if store then
+		local ok, saved = pcall(function() return store:GetAsync("u" .. player.UserId) end)
+		if ok and type(saved) == "number" then coins.Value = saved end
+	end
+
+	sync(player)
+	player.CharacterAdded:Connect(function(char) spawnAt(player, char) end)
+	if player.Character then task.spawn(spawnAt, player, player.Character) end
+end
+
+local function onPlayerRemoving(player)
+	save(player)
+	local d = Data[player]
+	if d then
+		for _, tile in ipairs(d.plot.tiles) do clearTile(tile) end
+		d.plot.owner = nil
+		d.plot.sign.Text = "Free Nest"
+	end
+	Data[player] = nil
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+for _, p in ipairs(Players:GetPlayers()) do task.spawn(onPlayerAdded, p) end
+
+game:BindToClose(function()
+	for _, p in ipairs(Players:GetPlayers()) do save(p) end
+end)
+]]></ProtectedString>
+			</Properties>
+		</Item>
+	</Item>
+	<Item class="StarterPlayer" referent="RBX6">
+		<Properties>
+			<string name="Name">StarterPlayer</string>
+		</Properties>
+		<Item class="StarterPlayerScripts" referent="RBX7">
+			<Properties>
+				<string name="Name">StarterPlayerScripts</string>
+			</Properties>
+			<Item class="LocalScript" referent="RBX8">
+				<Properties>
+					<string name="Name">GameClient</string>
+					<ProtectedString name="Source"><![CDATA[--// SPIDER NEST - client UI
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+local Remotes = RS:WaitForChild("Remotes")
+local BuyEgg = Remotes:WaitForChild("BuyEgg")
+local SelectEgg = Remotes:WaitForChild("SelectEgg")
+local SellAll = Remotes:WaitForChild("SellAll")
+local Notify = Remotes:WaitForChild("Notify")
+local EGGS = HttpService:JSONDecode(RS:WaitForChild("EggData").Value)
+local coins = player:WaitForChild("leaderstats"):WaitForChild("Coins")
+
+local function key(n) return (n:gsub("%s", "")) end
+local function fmt(n)
+	local s = tostring(math.floor(n))
+	local r = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (r:gsub("^,", ""))
+end
+
+local function mk(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function corner(o, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 8)
+	c.Parent = o
+end
+
+local DARK = Color3.fromRGB(25, 20, 35)
+local PURPLE = Color3.fromRGB(110, 70, 170)
+
+local gui = mk("ScreenGui", {Name = "SpiderNestUI", ResetOnSpawn = false}, player:WaitForChild("PlayerGui"))
+
+-- Coins
+local coinsLbl = mk("TextLabel", {
+	Size = UDim2.new(0, 200, 0, 40), Position = UDim2.new(0, 12, 0, 12),
+	BackgroundColor3 = DARK, TextColor3 = Color3.fromRGB(255, 215, 80),
+	Font = Enum.Font.GothamBold, TextSize = 22, Text = "Coins: 0",
+}, gui)
+corner(coinsLbl, 10)
+local function updateCoins() coinsLbl.Text = "Coins: " .. fmt(coins.Value) end
+coins:GetPropertyChangedSignal("Value"):Connect(updateCoins)
+updateCoins()
+
+-- Shop button
+local shopBtn = mk("TextButton", {
+	Size = UDim2.new(0, 200, 0, 40), Position = UDim2.new(0, 12, 0, 58),
+	BackgroundColor3 = PURPLE, TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold, TextSize = 18, Text = "Egg Shop",
+}, gui)
+corner(shopBtn, 10)
+
+-- Shop window
+local shop = mk("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+	Size = UDim2.new(0.92, 0, 0.8, 0), BackgroundColor3 = DARK, Visible = false,
+}, gui)
+corner(shop, 14)
+mk("UISizeConstraint", {MaxSize = Vector2.new(460, 420)}, shop)
+mk("TextLabel", {
+	Size = UDim2.new(1, -60, 0, 36), Position = UDim2.new(0, 14, 0, 8), BackgroundTransparency = 1,
+	TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(220, 190, 255),
+	Font = Enum.Font.GothamBold, TextSize = 24, Text = "Spider Egg Shop",
+}, shop)
+local restockLbl = mk("TextLabel", {
+	Size = UDim2.new(1, -28, 0, 24), Position = UDim2.new(0, 14, 0, 44), BackgroundTransparency = 1,
+	TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(160, 160, 190),
+	Font = Enum.Font.Gotham, TextSize = 16, Text = "Restock in ...",
+}, shop)
+local closeBtn = mk("TextButton", {
+	Size = UDim2.new(0, 36, 0, 36), Position = UDim2.new(1, -46, 0, 8),
+	BackgroundColor3 = Color3.fromRGB(150, 50, 60), TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold, TextSize = 18, Text = "X",
+}, shop)
+corner(closeBtn, 8)
+
+local listFrame = mk("ScrollingFrame", {
+	Position = UDim2.new(0, 10, 0, 76), Size = UDim2.new(1, -20, 1, -86), BackgroundTransparency = 1,
+	CanvasSize = UDim2.new(0, 0, 0, #EGGS * 64), ScrollBarThickness = 6, BorderSizePixel = 0,
+}, shop)
+
+local rows = {}
+for i, egg in ipairs(EGGS) do
+	local row = mk("Frame", {
+		Size = UDim2.new(1, -10, 0, 58), Position = UDim2.new(0, 0, 0, (i - 1) * 64),
+		BackgroundColor3 = Color3.fromRGB(40, 33, 55),
+	}, listFrame)
+	corner(row, 10)
+	mk("TextLabel", {
+		Size = UDim2.new(1, -110, 0, 26), Position = UDim2.new(0, 10, 0, 4), BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold, TextSize = 18, Text = egg.name,
+	}, row)
+	local info = mk("TextLabel", {
+		Size = UDim2.new(1, -110, 0, 22), Position = UDim2.new(0, 10, 0, 30), BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(170, 170, 200),
+		Font = Enum.Font.Gotham, TextSize = 13, Text = "",
+	}, row)
+	local buy = mk("TextButton", {
+		Size = UDim2.new(0, 92, 0, 38), Position = UDim2.new(1, -100, 0.5, -19),
+		BackgroundColor3 = Color3.fromRGB(60, 150, 80), TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold, TextSize = 15, Text = fmt(egg.cost) .. " coins",
+	}, row)
+	corner(buy, 8)
+	buy.MouseButton1Click:Connect(function() BuyEgg:FireServer(egg.name) end)
+	rows[i] = {egg = egg, info = info, buy = buy}
+end
+
+shopBtn.MouseButton1Click:Connect(function() shop.Visible = not shop.Visible end)
+closeBtn.MouseButton1Click:Connect(function() shop.Visible = false end)
+
+-- Hotbar of owned eggs
+local hotbar = mk("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.new(0, 0, 0, 54), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+}, gui)
+mk("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+	HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+}, hotbar)
+local slots = {}
+for i, egg in ipairs(EGGS) do
+	local b = mk("TextButton", {
+		Size = UDim2.new(0, 112, 0, 50), BackgroundColor3 = DARK, TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold, TextSize = 13, TextWrapped = true, Visible = false, LayoutOrder = i, Text = "",
+	}, hotbar)
+	corner(b, 10)
+	local stroke = mk("UIStroke", {Color = Color3.fromRGB(255, 215, 80), Thickness = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, b)
+	b.MouseButton1Click:Connect(function() SelectEgg:FireServer(egg.name) end)
+	slots[i] = {btn = b, stroke = stroke, egg = egg}
+end
+
+-- Sell panel
+local sell = mk("Frame", {
+	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+	Size = UDim2.new(0, 190, 0, 110), BackgroundColor3 = DARK,
+}, gui)
+corner(sell, 12)
+local sellInfo = mk("TextLabel", {
+	Size = UDim2.new(1, -16, 0, 50), Position = UDim2.new(0, 8, 0, 6), BackgroundTransparency = 1,
+	TextWrapped = true, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 15, Text = "",
+}, sell)
+local sellBtn = mk("TextButton", {
+	Size = UDim2.new(1, -20, 0, 40), Position = UDim2.new(0, 10, 1, -50),
+	BackgroundColor3 = Color3.fromRGB(200, 140, 40), TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold, TextSize = 18, Text = "Sell All",
+}, sell)
+corner(sellBtn, 8)
+sellBtn.MouseButton1Click:Connect(function() SellAll:FireServer() end)
+
+-- Toast messages
+local toast = mk("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.new(0, 440, 0, 46),
+	BackgroundColor3 = DARK, BackgroundTransparency = 1, TextTransparency = 1, TextWrapped = true,
+	TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 16, Text = "",
+}, gui)
+corner(toast, 10)
+local toastId = 0
+local function showToast(text)
+	toastId += 1
+	local id = toastId
+	toast.Text = text
+	toast.BackgroundTransparency = 0.15
+	toast.TextTransparency = 0
+	task.delay(4, function()
+		if id == toastId then
+			TweenService:Create(toast, TweenInfo.new(0.5), {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+		end
+	end)
+end
+Notify.OnClientEvent:Connect(showToast)
+showToast("Welcome! Open the Egg Shop, select an egg, then click a web to plant. Click again when it is READY.")
+
+-- UI refresh loop
+task.spawn(function()
+	while true do
+		task.wait(0.2)
+
+		local t = RS:GetAttribute("NextRestock")
+		if t then
+			local left = math.max(0, math.ceil(t - workspace:GetServerTimeNow()))
+			restockLbl.Text = "Restock in " .. left .. "s"
+		end
+
+		for _, r in ipairs(rows) do
+			local stock = RS:GetAttribute("Stock_" .. key(r.egg.name)) or 0
+			r.info.Text = "Grows " .. r.egg.grow .. "s  |  Sells ~" .. fmt(r.egg.value) .. "  |  Stock: " .. stock
+			local can = stock > 0 and coins.Value >= r.egg.cost
+			r.buy.BackgroundColor3 = can and Color3.fromRGB(60, 150, 80) or Color3.fromRGB(80, 80, 90)
+		end
+
+		local selected = player:GetAttribute("Selected") or ""
+		for _, s in ipairs(slots) do
+			local n = player:GetAttribute("Egg_" .. key(s.egg.name)) or 0
+			s.btn.Visible = n > 0
+			s.btn.Text = s.egg.name .. "\nx" .. n
+			s.stroke.Thickness = (selected == s.egg.name) and 3 or 0
+		end
+
+		local c = player:GetAttribute("SpiderCount") or 0
+		local v = player:GetAttribute("SpiderValue") or 0
+		sellInfo.Text = "Spiders: " .. c .. "\nWorth: " .. fmt(v)
+	end
+end)
+]]></ProtectedString>
+				</Properties>
+			</Item>
+		</Item>
+	</Item>
+</roblox>
